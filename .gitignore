@@ -1,0 +1,48 @@
+# ==============================
+# Laravel Backend
+# ==============================
+
+/backend/vendor/
+/backend/node_modules/
+/backend/public/build/
+/backend/public/hot
+/backend/public/storage
+/backend/storage/*.key
+/backend/database/*.sqlite
+/backend/database/*.sqlite-*
+
+# ==============================
+# React Frontend
+# ==============================
+
+/frontend/node_modules/
+/frontend/dist/
+/frontend/dist-ssr/
+/frontend/coverage/
+
+# ==============================
+# Environment & Secrets
+# ==============================
+
+.env
+.env.*
+!.env.example
+
+*.pem
+*.key
+
+# ==============================
+# Development Tools
+# ==============================
+
+.vscode/
+.idea/
+.fleet/
+
+# ==============================
+# Logs & Operating System
+# ==============================
+
+*.log
+.DS_Store
+Thumbs.db
