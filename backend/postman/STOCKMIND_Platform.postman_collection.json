@@ -1,0 +1,3876 @@
+{
+  "info": {
+    "name": "STOCKMIND Phase 06 - Super Admin API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run only against an isolated database via localhost:18081. Enable allow_mutations and use two disposable platform users. This workflow changes one disposable password and creates records. See docs/super-admin-api.md."
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+          "const withoutTrailingSlash = value => value.endsWith('/') ? value.slice(0, -1) : value;",
+          "const base = withoutTrailingSlash(pm.environment.get('base_url') || '');",
+          "const frontend = withoutTrailingSlash(pm.environment.get('frontend_url') || '');",
+          "if (!base || !frontend) fail('Set base_url and frontend_url in the selected environment.');",
+          "if (pm.request.method !== 'GET' && (pm.environment.get('allow_mutations') !== 'true' || !['http://127.0.0.1:18081', 'http://localhost:18081'].includes(base))) fail('Use the isolated loopback server on port 18081 and enable allow_mutations.');",
+          "pm.variables.set('platform_base', base);",
+          "pm.request.headers.upsert({ key:'Origin', value:frontend });",
+          "pm.request.headers.upsert({ key:'Referer', value:frontend+'/' });",
+          "if (pm.request.headers.has('X-XSRF-TOKEN')) {",
+          "  const token = pm.collectionVariables.get('xsrf');",
+          "  if (!token) fail('Initialize CSRF before sending this request.');",
+          "  pm.request.headers.upsert({ key:'X-XSRF-TOKEN', value:token });",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const header = pm.response.headers.all().find(h => h.key.toLowerCase() === 'set-cookie' && h.value.startsWith('XSRF-TOKEN='));",
+          "if (header) pm.collectionVariables.set('xsrf', decodeURIComponent(header.value.split(';')[0].slice('XSRF-TOKEN='.length)));"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Authentication Setup",
+      "item": [
+        {
+          "name": "Guest cannot access dashboard",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/dashboard",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "for (const key of ['run_id','company_a','company_b','tenant_id','tenant_email','plan_id','sub_id','payment_id','own_notice','other_notice','xsrf']) pm.collectionVariables.unset(key);",
+                  "pm.collectionVariables.set('run_id', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "if (pm.response.code === 401) {",
+                  "  const result = pm.response.json();",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get CSRF cookie",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/sanctum/csrf-cookie",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "if (pm.response.code === 204) {",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register disposable company A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/auth/register-company",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function requiredEnv(key) { const value = pm.environment.get(key); if (!value) fail('Set the local environment variable '+key+'.'); return value; }",
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "const payload = ({company:{name:'Phase06 '+workflow('run_id')+' a',email:'company-'+workflow('run_id')+'-a@example.test',phone:'0000000000'},admin:{name:'Disposable Company Administrator',email:'owner-'+workflow('run_id')+'-a@example.test',password:requiredEnv('tenant_password'),password_confirmation:requiredEnv('tenant_password')}});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.company.status).to.eql('pending'));",
+                  "  pm.test('Captures company_a', () => pm.expect(result.data?.company_id).to.exist);",
+                  "  if (result.data?.company_id != null) pm.collectionVariables.set('company_a', result.data?.company_id); else pm.execution.setNextRequest(null);",
+                  "  pm.test('Captures tenant_id', () => pm.expect(result.data?.id).to.exist);",
+                  "  if (result.data?.id != null) pm.collectionVariables.set('tenant_id', result.data?.id); else pm.execution.setNextRequest(null);",
+                  "  pm.test('Captures tenant_email', () => pm.expect(result.data?.email).to.exist);",
+                  "  if (result.data?.email != null) pm.collectionVariables.set('tenant_email', result.data?.email); else pm.execution.setNextRequest(null);",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register disposable company B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/auth/register-company",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function requiredEnv(key) { const value = pm.environment.get(key); if (!value) fail('Set the local environment variable '+key+'.'); return value; }",
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "const payload = ({company:{name:'Phase06 '+workflow('run_id')+' b',email:'company-'+workflow('run_id')+'-b@example.test',phone:'0000000000'},admin:{name:'Disposable Company Administrator',email:'owner-'+workflow('run_id')+'-b@example.test',password:requiredEnv('tenant_password'),password_confirmation:requiredEnv('tenant_password')}});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Captures company_b', () => pm.expect(result.data?.company_id).to.exist);",
+                  "  if (result.data?.company_id != null) pm.collectionVariables.set('company_b', result.data?.company_id); else pm.execution.setNextRequest(null);",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login second disposable platform account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function requiredEnv(key) { const value = pm.environment.get(key); if (!value) fail('Set the local environment variable '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "const payload = ({email:requiredEnv('secondary_admin_email'),password:requiredEnv('secondary_admin_password')});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Super Admin role', () => pm.expect(result.data.role).to.eql('super_admin'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Discover another platform account notification",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/notifications?type=company.registered&per_page=1",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Contains meta', () => pm.expect(result).to.have.property('meta'));",
+                  "  pm.test('Expected value', () => pm.expect(result.data.length).to.eql(1));",
+                  "  pm.test('Captures other_notice', () => pm.expect(result.data[0]?.id).to.exist);",
+                  "  if (result.data[0]?.id != null) pm.collectionVariables.set('other_notice', result.data[0]?.id); else pm.execution.setNextRequest(null);",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout second platform account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh CSRF",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/sanctum/csrf-cookie",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "if (pm.response.code === 204) {",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login disposable Super Admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function requiredEnv(key) { const value = pm.environment.get(key); if (!value) fail('Set the local environment variable '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "const payload = ({email:requiredEnv('admin_email'),password:requiredEnv('admin_password')});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Super Admin role', () => pm.expect(result.data.role).to.eql('super_admin'));",
+                  "  pm.test('Excludes password', () => pm.expect(result.data).not.to.have.property('password'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check current platform session",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/auth/me",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Super Admin role', () => pm.expect(result.data.role).to.eql('super_admin'));",
+                  "  pm.test('Expected value', () => pm.expect(result.data.company).to.eql(null));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 Dashboard",
+      "item": [
+        {
+          "name": "Get dashboard statistics and monthly charts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/dashboard",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Contains payments', () => pm.expect(result.data).to.have.property('payments'));",
+                  "  pm.test('Contains monthly_collections', () => pm.expect(result.data.charts).to.have.property('monthly_collections'));",
+                  "  pm.test('Expected value', () => pm.expect(result.data.charts.company_registrations.length).to.eql(6));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Companies",
+      "item": [
+        {
+          "name": "List matching pending companies",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/companies?status=pending&per_page=1&sort=name&direction=asc",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.meta.per_page).to.eql(1));",
+                  "  pm.test('Contains links', () => pm.expect(result).to.have.property('links'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get company details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/companies/{{platform_company_a}}",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_company_a', encodeURIComponent(workflow('company_a')));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.details.current_subscription).to.eql(null));",
+                  "  pm.test('Contains administrators', () => pm.expect(result.details).to.have.property('administrators'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Approve company A",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/companies/{{platform_company_a}}/approve",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_company_a', encodeURIComponent(workflow('company_a')));",
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.status).to.eql('active'));",
+                  "  pm.test('Contains approved_at', () => pm.expect(result.data).to.have.property('approved_at'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject company B",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/companies/{{platform_company_b}}/reject",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_company_b', encodeURIComponent(workflow('company_b')));",
+                  "const payload = ({reason:'Disposable fixture rejection'});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.status).to.eql('rejected'));",
+                  "  pm.test('Expected value', () => pm.expect(result.data.rejection_reason).to.eql('Disposable fixture rejection'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Suspend company A",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/companies/{{platform_company_a}}/suspend",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_company_a', encodeURIComponent(workflow('company_a')));",
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.status).to.eql('suspended'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reactivate company A",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/companies/{{platform_company_a}}/reactivate",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_company_a', encodeURIComponent(workflow('company_a')));",
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.status).to.eql('active'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Users",
+      "item": [
+        {
+          "name": "Filter company administrators",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/users?company_id={{platform_company_a}}&role=company_admin",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_company_a', encodeURIComponent(workflow('company_a')));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.meta.total).to.eql(1));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read company administrator",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/users/{{platform_tenant_id}}",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_tenant_id', encodeURIComponent(workflow('tenant_id')));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Excludes password', () => pm.expect(result.data).not.to.have.property('password'));",
+                  "  pm.test('Excludes remember_token', () => pm.expect(result.data).not.to.have.property('remember_token'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deactivate company administrator",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/users/{{platform_tenant_id}}/deactivate",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_tenant_id', encodeURIComponent(workflow('tenant_id')));",
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.is_active).to.eql(false));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reactivate company administrator",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/users/{{platform_tenant_id}}/activate",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_tenant_id', encodeURIComponent(workflow('tenant_id')));",
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.is_active).to.eql(true));",
+                  "  pm.test('Expected value', () => pm.expect(result.data.role).to.eql('company_admin'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Plans",
+      "item": [
+        {
+          "name": "Create disposable plan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/plans",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "const payload = ({name:'Phase06 '+workflow('run_id')+' plan',currency:'USD',monthly_price:'39.15',annual_price:'391.50',part_limit:null,has_forecasting:true});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.monthly_price).to.eql('39.15'));",
+                  "  pm.test('Expected value', () => pm.expect(result.data.part_limit).to.eql(null));",
+                  "  pm.test('Captures plan_id', () => pm.expect(result.data?.id).to.exist);",
+                  "  if (result.data?.id != null) pm.collectionVariables.set('plan_id', result.data?.id); else pm.execution.setNextRequest(null);",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List plans",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/plans?currency=USD&sort=monthly_price",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Contains meta', () => pm.expect(result).to.have.property('meta'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read disposable plan",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/plans/{{platform_plan_id}}",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_plan_id', encodeURIComponent(workflow('plan_id')));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.has_forecasting).to.eql(true));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deactivate disposable plan",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/plans/{{platform_plan_id}}/deactivate",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_plan_id', encodeURIComponent(workflow('plan_id')));",
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.is_active).to.eql(false));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inactive plan cannot be purchased",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/subscriptions",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "const payload = ({company_id:workflow('company_a'),plan_id:workflow('plan_id'),billing_cycle:'monthly'});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "if (pm.response.code === 422) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Contains plan_id', () => pm.expect(result.errors).to.have.property('plan_id'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Activate disposable plan",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/plans/{{platform_plan_id}}/activate",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_plan_id', encodeURIComponent(workflow('plan_id')));",
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.is_active).to.eql(true));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Subscriptions",
+      "item": [
+        {
+          "name": "Create pending manual subscription",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/subscriptions",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "const payload = ({company_id:workflow('company_a'),plan_id:workflow('plan_id'),billing_cycle:'monthly'});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.status).to.eql('pending'));",
+                  "  pm.test('Expected value', () => pm.expect(result.data.price).to.eql('39.15'));",
+                  "  pm.test('Captures sub_id', () => pm.expect(result.data?.id).to.exist);",
+                  "  if (result.data?.id != null) pm.collectionVariables.set('sub_id', result.data?.id); else pm.execution.setNextRequest(null);",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List company subscriptions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/subscriptions?company_id={{platform_company_a}}&status=pending",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_company_a', encodeURIComponent(workflow('company_a')));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.meta.total).to.eql(1));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Require payment confirmation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/subscriptions/{{platform_sub_id}}/activate",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_sub_id', encodeURIComponent(workflow('sub_id')));",
+                  "const payload = ({payment_confirmed:false});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "if (pm.response.code === 422) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Contains payment_confirmed', () => pm.expect(result.errors).to.have.property('payment_confirmed'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm manual collection and activate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/subscriptions/{{platform_sub_id}}/activate",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_sub_id', encodeURIComponent(workflow('sub_id')));",
+                  "const payload = ({payment_confirmed:true});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.effective_status).to.eql('active'));",
+                  "  pm.test('Contains expires_at', () => pm.expect(result.data).to.have.property('expires_at'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject repeated activation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/subscriptions/{{platform_sub_id}}/activate",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_sub_id', encodeURIComponent(workflow('sub_id')));",
+                  "const payload = ({payment_confirmed:true});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "if (pm.response.code === 409) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.code).to.eql('subscription_activation_invalid'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update catalog price and feature",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/plans/{{platform_plan_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_plan_id', encodeURIComponent(workflow('plan_id')));",
+                  "const payload = ({...({name:'Phase06 '+workflow('run_id')+' plan',currency:'USD',monthly_price:'39.15',annual_price:'391.50',part_limit:null,has_forecasting:true}),monthly_price:'48.75',has_forecasting:false});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.monthly_price).to.eql('48.75'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read purchased snapshot",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/subscriptions/{{platform_sub_id}}",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_sub_id', encodeURIComponent(workflow('sub_id')));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.plan_snapshot.monthly_price).to.eql('39.15'));",
+                  "  pm.test('Expected value', () => pm.expect(result.data.plan_snapshot.has_forecasting).to.eql(true));",
+                  "  pm.test('Expected value', () => pm.expect(result.payments_by_currency[0]?.gross).to.eql('39.15'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject renewal before expiration",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/subscriptions/{{platform_sub_id}}/renew",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_sub_id', encodeURIComponent(workflow('sub_id')));",
+                  "const payload = ({plan_id:workflow('plan_id'),billing_cycle:'monthly'});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "if (pm.response.code === 409) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.code).to.eql('subscription_renewal_invalid'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel subscription without refund",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/subscriptions/{{platform_sub_id}}/cancel",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_sub_id', encodeURIComponent(workflow('sub_id')));",
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.effective_status).to.eql('cancelled'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Payments",
+      "item": [
+        {
+          "name": "Filter recorded manual payments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/payments?subscription_id={{platform_sub_id}}&status=paid&currency=USD",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_sub_id', encodeURIComponent(workflow('sub_id')));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.meta.total).to.eql(1));",
+                  "  pm.test('Captures payment_id', () => pm.expect(result.data[0]?.id).to.exist);",
+                  "  if (result.data[0]?.id != null) pm.collectionVariables.set('payment_id', result.data[0]?.id); else pm.execution.setNextRequest(null);",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read payment without provider secrets",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/payments/{{platform_payment_id}}",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_payment_id', encodeURIComponent(workflow('payment_id')));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.amount).to.eql('39.15'));",
+                  "  pm.test('Excludes stripe_session_id', () => pm.expect(result.data).not.to.have.property('stripe_session_id'));",
+                  "  pm.test('Excludes failure_reason', () => pm.expect(result.data).not.to.have.property('failure_reason'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Notifications",
+      "item": [
+        {
+          "name": "Find unread registration notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/notifications?read=0&type=company.registered&per_page=1",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data[0]?.read).to.eql(false));",
+                  "  pm.test('Captures own_notice', () => pm.expect(result.data[0]?.id).to.exist);",
+                  "  if (result.data[0]?.id != null) pm.collectionVariables.set('own_notice', result.data[0]?.id); else pm.execution.setNextRequest(null);",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Count unread notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/notifications/unread-count",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Contains count', () => pm.expect(result.data).to.have.property('count'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hide another account notification",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/notifications/{{platform_other_notice}}/read",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_other_notice', encodeURIComponent(workflow('other_notice')));",
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "if (pm.response.code === 404) {",
+                  "  const result = pm.response.json();",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark own notification read",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/notifications/{{platform_own_notice}}/read",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_own_notice', encodeURIComponent(workflow('own_notice')));",
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "if (pm.response.code === 204) {",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark own notification read again",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/notifications/{{platform_own_notice}}/read",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_own_notice', encodeURIComponent(workflow('own_notice')));",
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "if (pm.response.code === 204) {",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark all owned notifications read",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/notifications/read-all",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "if (pm.response.code === 204) {",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify unread count cleared",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/notifications/unread-count",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.count).to.eql(0));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 Profile",
+      "item": [
+        {
+          "name": "Read current profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/profile",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Super Admin role', () => pm.expect(result.data.role).to.eql('super_admin'));",
+                  "  pm.test('Excludes password', () => pm.expect(result.data).not.to.have.property('password'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update disposable profile",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/profile",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = ({name:'Disposable Platform API Runner',phone:'0000000000'});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.name).to.eql('Disposable Platform API Runner'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change disposable password",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/profile/password",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function requiredEnv(key) { const value = pm.environment.get(key); if (!value) fail('Set the local environment variable '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "const payload = ({current_password:requiredEnv('admin_password'),password:requiredEnv('new_admin_password'),password_confirmation:requiredEnv('new_admin_password')});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "if (pm.response.code === 204) {",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Current profile session survives rotation",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/profile",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Super Admin role', () => pm.expect(result.data.role).to.eql('super_admin'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09 Security and Negative Tests",
+      "item": [
+        {
+          "name": "Reject unsupported sort and page size",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/companies?sort=password&per_page=101",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "if (pm.response.code === 422) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Contains sort', () => pm.expect(result.errors).to.have.property('sort'));",
+                  "  pm.test('Contains per_page', () => pm.expect(result.errors).to.have.property('per_page'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject malformed company identifier",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/companies/invalid",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "if (pm.response.code === 404) {",
+                  "  const result = pm.response.json();",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject duplicate approval",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/companies/{{platform_company_a}}/approve",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_company_a', encodeURIComponent(workflow('company_a')));",
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "if (pm.response.code === 409) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.code).to.eql('company_transition_invalid'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject sensitive profile fields",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/profile",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = ({role:'company_admin',company_id:null});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "if (pm.response.code === 422) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Contains role', () => pm.expect(result.errors).to.have.property('role'));",
+                  "  pm.test('Contains company_id', () => pm.expect(result.errors).to.have.property('company_id'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject invalid plan price",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/plans",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "const payload = ({...({name:'Phase06 '+workflow('run_id')+' plan',currency:'USD',monthly_price:'39.15',annual_price:'391.50',part_limit:null,has_forecasting:true}),name:'Invalid '+workflow('run_id'),monthly_price:'-1.00'});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "if (pm.response.code === 422) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Contains monthly_price', () => pm.expect(result.errors).to.have.property('monthly_price'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject write without CSRF header",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/profile",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = ({name:'Must not persist'});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 419', () => pm.response.to.have.status(419));",
+                  "if (pm.response.code === 419) {",
+                  "  const result = pm.response.json();",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout disposable platform account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh CSRF for tenant account",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/sanctum/csrf-cookie",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "if (pm.response.code === 204) {",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login disposable company administrator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function requiredEnv(key) { const value = pm.environment.get(key); if (!value) fail('Set the local environment variable '+key+'.'); return value; }",
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "const payload = ({email:workflow('tenant_email'),password:requiredEnv('tenant_password')});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Expected value', () => pm.expect(result.data.role).to.eql('company_admin'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tenant account cannot perform platform mutation",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/platform/companies/{{platform_company_b}}/approve",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function workflow(key) { const value = pm.collectionVariables.get(key); if (!value) fail('Workflow prerequisite is missing: '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "pm.variables.set('platform_company_b', encodeURIComponent(workflow('company_b')));",
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "if (pm.response.code === 403) {",
+                  "  const result = pm.response.json();",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout tenant account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10 Authentication Cleanup",
+      "item": [
+        {
+          "name": "Refresh CSRF for password verification",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/sanctum/csrf-cookie",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "if (pm.response.code === 204) {",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Old password no longer authenticates",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function requiredEnv(key) { const value = pm.environment.get(key); if (!value) fail('Set the local environment variable '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "const payload = ({email:requiredEnv('admin_email'),password:requiredEnv('admin_password')});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "if (pm.response.code === 422) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Contains email', () => pm.expect(result.errors).to.have.property('email'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "New password authenticates",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function requiredEnv(key) { const value = pm.environment.get(key); if (!value) fail('Set the local environment variable '+key+'.'); return value; }",
+                  "function fail(message) { console.error(message); pm.execution.setNextRequest(null); pm.execution.skipRequest(); }",
+                  "const payload = ({email:requiredEnv('admin_email'),password:requiredEnv('new_admin_password')});",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.test('Super Admin role', () => pm.expect(result.data.role).to.eql('super_admin'));",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout platform account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = {};",
+                  "pm.request.body.update({ mode:'raw', raw:JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b') });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify session is no longer authenticated",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": ""
+              },
+              {
+                "key": "Referer",
+                "value": ""
+              }
+            ],
+            "url": "{{platform_base}}/api/auth/me",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "if (pm.response.code === 401) {",
+                  "  const result = pm.response.json();",
+                  "} else { pm.execution.setNextRequest(null); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

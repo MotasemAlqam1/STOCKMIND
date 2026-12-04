@@ -1,22 +1,56 @@
+import { lazy, Suspense } from 'react'
+import { Navigate, Route, Routes, useParams } from 'react-router'
+import { AuthProvider } from './context/AuthProvider'
+import { Preferences } from './context/Preferences'
+import { PlatformLayout } from './layouts/PlatformLayout'
+import { AccountStatusPage, Entry, GuestRoute, LoginPage, NotFoundPage, PlatformRoute, RegistrationPage } from './pages/auth/AuthPages'
+import { Loading } from './components/ui'
+import { CompaniesList, CompanyDetails, UserDetails, UsersList } from './pages/platform/Directory'
+import { PlanEditor, PlansList } from './pages/platform/Plans'
+import { SubscriptionDetails, SubscriptionEditor, SubscriptionsList } from './pages/platform/Subscriptions'
+import { PaymentDetails, PaymentsList } from './pages/platform/Payments'
+import NotificationsPage from './pages/platform/Notifications'
+import ProfilePage from './pages/platform/Profile'
+
+const Dashboard = lazy(() => import('./pages/platform/Dashboard'))
+
+function RecordPage({ page: Page }) {
+  const { id } = useParams()
+  return <Page key={id} />
+}
+
 export default function App() {
-  return (
-    <main className="flex min-h-screen items-center
-                     justify-center bg-slate-950 text-white">
-
-      <div className="text-center">
-        <h1 className="text-5xl font-bold text-teal-400">
-          STOCKMIND
-        </h1>
-
-        <p className="mt-4 text-slate-400">
-          Intelligent Warehouse Management System
-        </p>
-
-        <p className="mt-6 text-green-400">
-          Project Foundation in Progress
-        </p>
-      </div>
-
-    </main>
-  )
+  return <Preferences><AuthProvider>
+    <Routes>
+      <Route path="/" element={<Entry />} />
+      <Route element={<GuestRoute />}>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register-company" element={<RegistrationPage />} />
+      </Route>
+      <Route path="/account-status" element={<AccountStatusPage />} />
+      <Route path="/forbidden" element={<AccountStatusPage forbidden />} />
+      <Route element={<PlatformRoute />}>
+        <Route path="/platform" element={<PlatformLayout />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<Suspense fallback={<Loading />}><Dashboard /></Suspense>} />
+          <Route path="companies" element={<CompaniesList />} />
+          <Route path="companies/:id" element={<RecordPage page={CompanyDetails} />} />
+          <Route path="users" element={<UsersList />} />
+          <Route path="users/:id" element={<RecordPage page={UserDetails} />} />
+          <Route path="plans" element={<PlansList />} />
+          <Route path="plans/new" element={<PlanEditor />} />
+          <Route path="plans/:id/edit" element={<RecordPage page={PlanEditor} />} />
+          <Route path="subscriptions" element={<SubscriptionsList />} />
+          <Route path="subscriptions/new" element={<SubscriptionEditor />} />
+          <Route path="subscriptions/:id" element={<RecordPage page={SubscriptionDetails} />} />
+          <Route path="subscriptions/:id/renew" element={<RecordPage page={SubscriptionEditor} />} />
+          <Route path="payments" element={<PaymentsList />} />
+          <Route path="payments/:id" element={<RecordPage page={PaymentDetails} />} />
+          <Route path="notifications" element={<NotificationsPage />} />
+          <Route path="profile" element={<ProfilePage />} />
+        </Route>
+      </Route>
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  </AuthProvider></Preferences>
 }

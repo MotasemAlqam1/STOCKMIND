@@ -1,0 +1,8 @@
+export const companyStatuses = ['pending', 'active', 'rejected', 'suspended']
+export const roles = ['super_admin', 'company_admin', 'warehouse_manager', 'warehouse_employee', 'purchasing_officer']
+export const subscriptionStatuses = ['pending', 'active', 'expired', 'cancelled']
+export const paymentStatuses = ['pending', 'paid', 'failed', 'cancelled', 'partially_refunded', 'refunded']
+export const billingCycles = ['monthly', 'annual']
+export const currencies = ['USD', 'JOD']
+export const providers = ['manual', 'stripe']
+export const flags = [{ value: '1', label: 'Active' }, { value: '0', label: 'Inactive' }]

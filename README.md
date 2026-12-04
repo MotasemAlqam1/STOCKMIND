@@ -79,7 +79,7 @@ STOCKMIND follows a modular monolith backend architecture with a separate React 
 - Interface-based AI providers
 - Session-based SPA authentication
 - CSRF protection
-- Planned tenant isolation and role-based access control
+- Tenant isolation and role-based access control
 
 ## Project Structure
 
@@ -103,7 +103,7 @@ STOCKMIND/
 - Ollama
 - Stripe Sandbox account for payment testing
 
-### Backend Setup
+### Fresh Installation
 
 From the project root:
 
@@ -112,14 +112,16 @@ cd backend
 
 composer install
 
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 
 php artisan key:generate
 ```
 
-Create a database named `stockmind_db` and configure the database credentials in `.env`.
+Create an empty MariaDB database and configure its credentials in `.env`. Set the local Super Admin seed email and password, then run `php artisan migrate` and `php artisan db:seed`. Stripe and Ollama are optional for the Super Admin milestone.
 
-Configure Stripe test credentials if payment testing is required.
+### Existing Development Database
+
+Start MySQL in XAMPP and keep the existing `stockmind_db` and `backend/.env`. Use the [milestone guide](docs/milestone-01-final-verification.md) for setup and test isolation.
 
 Start the backend:
 
@@ -133,8 +135,6 @@ Backend URL:
 http://localhost:8000
 ```
 
-Database migrations for the application schema will be introduced in subsequent development phases.
-
 ### Frontend Setup
 
 From the project root:
@@ -142,9 +142,9 @@ From the project root:
 ```powershell
 cd frontend
 
-npm.cmd install
+npm.cmd ci
 
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 
 npm.cmd run dev -- --host localhost --port 5173 --strictPort
 ```
@@ -152,7 +152,7 @@ npm.cmd run dev -- --host localhost --port 5173 --strictPort
 Frontend URL:
 
 ```text
-http://localhost:5173
+http://localhost:5173/login
 ```
 
 ### Ollama Setup
@@ -196,8 +196,14 @@ Expected response:
 ### Backend
 
 ```powershell
-php artisan test --filter=AiChatServiceTest
+$env:APP_ENV = 'testing'
+$env:DB_CONNECTION = 'sqlite'
+$env:DB_DATABASE = ':memory:'
+$env:DB_URL = ''
+php artisan test
 ```
+
+Use the [milestone guide](docs/milestone-01-final-verification.md#reproduce-verification) for the isolated MariaDB and Newman checks.
 
 ### Frontend
 
@@ -210,10 +216,10 @@ npm.cmd run build
 ## Development Roadmap
 
 - [x] Project foundation
-- [ ] Authentication and user management
-- [ ] Multi-tenancy and permissions
-- [ ] Platform administration
-- [ ] Subscription and payment management
+- [x] Authentication and platform user management
+- [x] Multi-tenancy and permissions
+- [x] Super Admin API and dashboard
+- [x] Platform subscriptions and manual payment records
 - [ ] Warehouse management
 - [ ] Parts and supplier management
 - [ ] Inventory management
@@ -229,21 +235,21 @@ npm.cmd run build
 - Environment variables are excluded from version control.
 - SPA authentication uses cookies and sessions.
 - CSRF protection is configured.
-- Stripe integration uses test credentials only.
-- Card information is handled by Stripe Checkout.
+- The platform milestone records explicitly confirmed manual payments.
 - Ollama runs locally.
-- Tenant authorization and data isolation will be implemented in subsequent phases.
+- Tenant authorization and data isolation are enforced server-side.
 
 ## Documentation
 
 - [System Architecture](docs/architecture.md)
 - [Development Log](docs/development-log.md)
+- [Milestone 01 Verification and Handoff](docs/milestone-01-final-verification.md)
 
 ## Project Status
 
 Under active development.
 
-Current milestone: Day 01 — Project Foundation.
+Current milestone: Project foundation and Super Admin dashboard.
 
 ## Graduation Project
 

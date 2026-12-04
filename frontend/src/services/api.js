@@ -12,4 +12,18 @@ const api = axios.create({
   },
 })
 
+api.interceptors.response.use(response => response, async error => {
+  const path = error.config?.url
+  const status = error.response?.status
+  if (status === 401 && path !== '/login' && path !== '/api/auth/me') {
+    window.dispatchEvent(new Event('stockmind:unauthenticated'))
+  }
+  if (status === 419 && !['get', 'head', 'options'].includes(error.config?.method)) {
+    // Refresh the token for the next explicit submission. The failed write is never replayed.
+    await api.get('/sanctum/csrf-cookie').catch(() => {})
+    window.dispatchEvent(new Event('stockmind:verify-session'))
+  }
+  throw error
+})
+
 export default api

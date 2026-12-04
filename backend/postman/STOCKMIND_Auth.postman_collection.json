@@ -1,0 +1,1173 @@
+{
+  "info": {
+    "name": "STOCKMIND Phase 04 - Sanctum SPA Auth",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Local only. Import and select STOCKMIND Local Auth. Set admin_email to the seeded super admin email and set admin_password and demo_password to the actual seeded account passwords using local Postman values. Request scripts read credentials from the active environment. The Laravel .env is not imported by Postman. Leave credentials blank in exported files. Keep the cookie jar enabled, clear localhost cookies before starting, and run requests in order. Each full run creates one pending company and user."
+  },
+  "variable": [
+    {
+      "key": "xsrf_token",
+      "value": ""
+    },
+    {
+      "key": "registered_email",
+      "value": ""
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.request.headers.has('X-XSRF-TOKEN')) {",
+          "  const token = pm.collectionVariables.get('xsrf_token') || '';",
+          "  pm.request.headers.upsert({ key: 'X-XSRF-TOKEN', value: token });",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Capture the most recent CSRF cookie, including after session regeneration.",
+          "const cookieHeader=pm.response.headers.all().find(h=>h.key.toLowerCase()==='set-cookie' && h.value.startsWith('XSRF-TOKEN='));",
+          "if(cookieHeader){",
+          "  const raw=cookieHeader.value.substring('XSRF-TOKEN='.length).split(';')[0];",
+          "  try {pm.collectionVariables.set('xsrf_token',decodeURIComponent(raw));} catch(e){pm.collectionVariables.set('xsrf_token',raw);}",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Initialize CSRF",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          }
+        ],
+        "url": "{{base_url}}/sanctum/csrf-cookie",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Missing CSRF",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 419\", () => pm.response.to.have.status(419));",
+              "if (pm.response.code !== 419) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Guest me",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/me",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "if (pm.response.code !== 401) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Wrong password",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": ""
+          }
+        ],
+        "url": "{{base_url}}/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const missing = [\"admin_email\"].filter(key => !pm.environment.get(key));",
+              "if (missing.length) {",
+              "  console.error('Set local Postman environment values for: ' + missing.join(', ') + '. Request skipped.');",
+              "  pm.execution.setNextRequest(null);",
+              "  pm.execution.skipRequest();",
+              "}",
+              "const payload = { email: pm.environment.get('admin_email'), password: 'invalid-test-password' };",
+              "const raw = JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b');",
+              "pm.request.body.update({ mode: 'raw', raw });"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+              "if (pm.response.code !== 422) { pm.execution.setNextRequest(null); return; }",
+              "pm.test('Invalid credentials rejected', () => pm.expect(pm.response.json().errors.email).to.include('Invalid credentials.'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Super Admin login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": ""
+          }
+        ],
+        "url": "{{base_url}}/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const missing = [\"admin_email\",\"admin_password\"].filter(key => !pm.environment.get(key));",
+              "if (missing.length) {",
+              "  console.error('Set local Postman environment values for: ' + missing.join(', ') + '. Request skipped.');",
+              "  pm.execution.setNextRequest(null);",
+              "  pm.execution.skipRequest();",
+              "}",
+              "const payload = { email: pm.environment.get('admin_email'), password: pm.environment.get('admin_password') };",
+              "// Keep literal opening braces in passwords from being treated as Postman variables.",
+              "const raw = JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b');",
+              "pm.request.body.update({ mode: 'raw', raw });"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Expected role\", () => pm.expect(pm.response.json().data.role).to.eql(\"super_admin\"));",
+              "pm.test(\"No password or token\", () => { const d=pm.response.json().data; pm.expect(d).not.to.have.property(\"password\"); pm.expect(d).not.to.have.property(\"remember_token\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Super Admin me",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/me",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Expected role\", () => pm.expect(pm.response.json().data.role).to.eql(\"super_admin\"));",
+              "pm.test(\"No company\",()=>pm.expect(pm.response.json().data.company).to.eql(null));",
+              "pm.test(\"No password or token\", () => { const d=pm.response.json().data; pm.expect(d).not.to.have.property(\"password\"); pm.expect(d).not.to.have.property(\"remember_token\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Logout",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": ""
+          }
+        ],
+        "url": "{{base_url}}/logout",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Guest after logout",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/me",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "if (pm.response.code !== 401) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Refresh CSRF",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          }
+        ],
+        "url": "{{base_url}}/sanctum/csrf-cookie",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Pending company login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": ""
+          }
+        ],
+        "url": "{{base_url}}/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const missing = [\"demo_password\"].filter(key => !pm.environment.get(key));",
+              "if (missing.length) {",
+              "  console.error('Set local Postman environment values for: ' + missing.join(', ') + '. Request skipped.');",
+              "  pm.execution.setNextRequest(null);",
+              "  pm.execution.skipRequest();",
+              "}",
+              "const payload = { email: 'admin.orbit@stockmind-demo.test', password: pm.environment.get('demo_password') };",
+              "const raw = JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b');",
+              "pm.request.body.update({ mode: 'raw', raw });"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Expected role\", () => pm.expect(pm.response.json().data.role).to.eql(\"company_admin\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Pending company me",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/me",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Pending company\",()=>pm.expect(pm.response.json().data.company.status).to.eql(\"pending\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 Logout pending account",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": ""
+          }
+        ],
+        "url": "{{base_url}}/logout",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 Refresh CSRF",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          }
+        ],
+        "url": "{{base_url}}/sanctum/csrf-cookie",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 Invalid registration",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": ""
+          }
+        ],
+        "url": "{{base_url}}/api/auth/register-company",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+              "if (pm.response.code !== 422) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 Reject injected role",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": ""
+          }
+        ],
+        "url": "{{base_url}}/api/auth/register-company",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const missing = [\"demo_password\"].filter(key => !pm.environment.get(key));",
+              "if (missing.length) {",
+              "  console.error('Set local Postman environment values for: ' + missing.join(', ') + '. Request skipped.');",
+              "  pm.execution.setNextRequest(null);",
+              "  pm.execution.skipRequest();",
+              "}",
+              "const password = pm.environment.get('demo_password');",
+              "const suffix = Date.now() + '-' + Math.floor(Math.random() * 1000000);",
+              "const email = 'postman-' + suffix + '@stockmind-demo.test';",
+              "const payload = {",
+              "  company: { name: 'Postman Test ' + suffix, email: 'company-' + email, phone: '0790000000', address: 'Amman' },",
+              "  admin: { name: 'Postman Admin', email, phone: '0790000001', password, password_confirmation: password },",
+              "};",
+              "payload.admin.role = 'super_admin';",
+              "const raw = JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b');",
+              "pm.request.body.update({ mode: 'raw', raw });"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+              "if (pm.response.code !== 422) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Injected admin role rejected\", () => pm.expect(pm.response.json().errors).to.have.property(\"admin\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 Register company",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": ""
+          }
+        ],
+        "url": "{{base_url}}/api/auth/register-company",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.unset('registered_email');",
+              "const missing = [\"demo_password\"].filter(key => !pm.environment.get(key));",
+              "if (missing.length) {",
+              "  console.error('Set local Postman environment values for: ' + missing.join(', ') + '. Request skipped.');",
+              "  pm.execution.setNextRequest(null);",
+              "  pm.execution.skipRequest();",
+              "}",
+              "const password = pm.environment.get('demo_password');",
+              "const suffix = Date.now() + '-' + Math.floor(Math.random() * 1000000);",
+              "const email = 'postman-' + suffix + '@stockmind-demo.test';",
+              "const payload = {",
+              "  company: { name: 'Postman Test ' + suffix, email: 'company-' + email, phone: '0790000000', address: 'Amman' },",
+              "  admin: { name: 'Postman Admin', email, phone: '0790000001', password, password_confirmation: password },",
+              "};",
+              "const raw = JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b');",
+              "pm.request.body.update({ mode: 'raw', raw });"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
+              "const email = pm.response.json().data?.email;",
+              "pm.test('Registered email captured', () => pm.expect(email).to.be.a('string').and.not.empty);",
+              "if (!email) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Expected role\", () => pm.expect(pm.response.json().data.role).to.eql(\"company_admin\"));",
+              "pm.test(\"Pending company\",()=>pm.expect(pm.response.json().data.company.status).to.eql(\"pending\"));",
+              "pm.test(\"No password or token\", () => { const d=pm.response.json().data; pm.expect(d).not.to.have.property(\"password\"); pm.expect(d).not.to.have.property(\"remember_token\"); });",
+              "if (pm.response.code === 201) {",
+              "  pm.collectionVariables.set('registered_email', email);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17 Registration does not login",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/me",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "if (pm.response.code !== 401) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18 Duplicate email",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": ""
+          }
+        ],
+        "url": "{{base_url}}/api/auth/register-company",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const missing = [\"demo_password\"].filter(key => !pm.environment.get(key));",
+              "if (missing.length) {",
+              "  console.error('Set local Postman environment values for: ' + missing.join(', ') + '. Request skipped.');",
+              "  pm.execution.setNextRequest(null);",
+              "  pm.execution.skipRequest();",
+              "}",
+              "const email = pm.collectionVariables.get('registered_email');",
+              "if (!email) {",
+              "  console.error('Run 16 Register company successfully first. Request skipped.');",
+              "  pm.execution.setNextRequest(null);",
+              "  pm.execution.skipRequest();",
+              "}",
+              "const password = pm.environment.get('demo_password');",
+              "const payload = {",
+              "  company: { name: 'Postman Duplicate', email: 'duplicate@stockmind-demo.test', phone: '0790000000' },",
+              "  admin: { name: 'Duplicate', email, password, password_confirmation: password },",
+              "};",
+              "const raw = JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b');",
+              "pm.request.body.update({ mode: 'raw', raw });"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+              "if (pm.response.code !== 422) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Duplicate admin email rejected\",()=>pm.expect(pm.response.json().errors).to.have.property(\"admin.email\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "19 New company login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": ""
+          }
+        ],
+        "url": "{{base_url}}/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const missing = [\"demo_password\"].filter(key => !pm.environment.get(key));",
+              "if (missing.length) {",
+              "  console.error('Set local Postman environment values for: ' + missing.join(', ') + '. Request skipped.');",
+              "  pm.execution.setNextRequest(null);",
+              "  pm.execution.skipRequest();",
+              "}",
+              "const email = pm.collectionVariables.get('registered_email');",
+              "if (!email) {",
+              "  console.error('Run 16 Register company successfully first. Request skipped.');",
+              "  pm.execution.setNextRequest(null);",
+              "  pm.execution.skipRequest();",
+              "}",
+              "const payload = { email, password: pm.environment.get('demo_password') };",
+              "const raw = JSON.stringify(payload).replace(/\\{\\{/g, '\\\\u007b\\\\u007b');",
+              "pm.request.body.update({ mode: 'raw', raw });"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Expected role\", () => pm.expect(pm.response.json().data.role).to.eql(\"company_admin\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20 Final logout",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": ""
+          }
+        ],
+        "url": "{{base_url}}/logout",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "21 Final guest check",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{frontend_url}}"
+          },
+          {
+            "key": "Referer",
+            "value": "{{frontend_url}}/"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/me",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "if (pm.response.code !== 401) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

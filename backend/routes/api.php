@@ -4,3 +4,6 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\HealthController;
 
 Route::get('/health', [HealthController::class,'index']);
+
+require __DIR__.'/stockmind-auth-api.php';
+require __DIR__.'/stockmind-platform-api.php';
