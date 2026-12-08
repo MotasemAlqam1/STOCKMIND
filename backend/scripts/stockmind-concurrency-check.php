@@ -86,7 +86,7 @@ function verifyOverrideWrite(User $actor, User $target, string $action): array
     return ['value' => $override->effect->value, 'ordered_at' => DB::selectOne('SELECT NOW(6) AS time')->time];
 }
 
-function race(callable $holdLock, array $commands): array
+function race(callable $holdLock, array $commands, string $workerScript = __FILE__, ?callable $beforeRelease = null): array
 {
     $db = DB::connection();
     config(['database.connections.contention_observer' => [
@@ -101,14 +101,14 @@ function race(callable $holdLock, array $commands): array
     try {
         $holdLock();
         foreach ($commands as $command) {
-            $process = new Process([PHP_BINARY, __FILE__, '--worker', json_encode($command, JSON_THROW_ON_ERROR)], base_path(), null, null, 24);
+            $process = new Process([PHP_BINARY, $workerScript, '--worker', json_encode($command, JSON_THROW_ON_ERROR)], base_path(), null, null, 24);
             $process->start();
             $workers[] = $process;
         }
 
         $ids = [];
         $waiters = 0;
-        $deadline = microtime(true) + 6;
+        $deadline = microtime(true) + 10;
         do {
             foreach ($workers as $index => $worker) {
                 if (!$worker->isRunning()) {
@@ -132,7 +132,7 @@ function race(callable $holdLock, array $commands): array
                     break;
                 }
             }
-            usleep(50_000);
+            usleep(125_000);
         } while (microtime(true) < $deadline);
 
         if ($waiters !== 2) {
@@ -152,6 +152,9 @@ function race(callable $holdLock, array $commands): array
                 $waiters,
                 json_encode($states, JSON_THROW_ON_ERROR),
             ));
+        }
+        if ($beforeRelease !== null) {
+            $beforeRelease();
         }
         $db->commit();
 
@@ -295,6 +298,10 @@ function verifyNotificationDeduplication(): void
         && $notice->message === 'Original content.' && $notice->deduplication_key === 'phase09-event',
         'Notification deduplication or preservation failed.');
     echo 'E: 2 lock waiters, both retries completed, 1 notification with its original content.'.PHP_EOL;
+}
+
+if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') !== __FILE__) {
+    return;
 }
 
 try {

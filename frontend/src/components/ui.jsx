@@ -74,10 +74,10 @@ export function SelectField({ label, error, children, ...props }) {
   return <Field label={label} error={error}>{field => <select {...field} {...props}>{children}</select>}</Field>
 }
 
-export function PasswordField({ label = 'Password', error, ...props }) {
+export function PasswordField({ label = 'Password', error, hint, ...props }) {
   const [visible, setVisible] = useState(false)
   const { t } = useLocale()
-  return <Field label={label} error={error}>{field => <div className="password-input">
+  return <Field label={label} error={error} hint={hint}>{field => <div className="password-input">
     <input {...field} {...props} dir="ltr" type={visible ? 'text' : 'password'} />
     <IconButton title={t(visible ? 'Hide password' : 'Show password')} aria-pressed={visible} onClick={() => setVisible(value => !value)}>
       {visible ? <EyeOff size={18} /> : <Eye size={18} />}

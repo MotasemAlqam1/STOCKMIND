@@ -32,6 +32,18 @@ class UserPolicy
             && $this->permissions->allowsOperation($user, 'company.employees.manage');
     }
 
+    public function createEmployee(User $user): bool
+    {
+        return $this->accounts->current($user)?->role === UserRole::CompanyAdmin
+            && $this->permissions->allowsOperation($user, 'company.employees.manage');
+    }
+
+    public function viewEmployeePermissions(User $user, User $target): bool
+    {
+        return $this->isTenantEmployee($user, $target)
+            && $this->permissions->allowsOperation($user, 'company.permissions.manage');
+    }
+
     public function changeRole(User $user, User $target, UserRole $role): bool
     {
         return isset(config('permissions.ceilings')[$role->value]) && $this->update($user, $target);

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { normalizeError } from '../utils/errors'
 
 export function useResource(loader, argument = '', enabled = true, version = 0) {
   const [revision, setRevision] = useState(0)
+  const refresh = useCallback(() => setRevision(value => value + 1), [])
   const request = useMemo(() => ({ loader, argument, revision, enabled, version }), [loader, argument, revision, enabled, version])
   const [result, setResult] = useState(null)
 
@@ -19,6 +20,6 @@ export function useResource(loader, argument = '', enabled = true, version = 0) 
   const current = enabled && result?.request === request
   return {
     data: current ? result.data : null, error: current ? result.error : null,
-    loading: enabled && !current, refresh: () => setRevision(value => value + 1),
+    loading: enabled && !current, refresh,
   }
 }

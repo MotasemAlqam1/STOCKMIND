@@ -31,9 +31,13 @@ class AuthenticationRegressionTest extends AuthorizationTestCase
         $this->postJson('/api/auth/register-company', $registration)->assertUnprocessable()->assertJsonValidationErrors('admin.email');
 
         $sessionId = session()->getId();
-        $this->postJson('/login', ['email' => $email, 'password' => $password])->assertOk();
+        $login = $this->postJson('/login', ['email' => $email, 'password' => $password])->assertOk();
         $this->assertAuthenticated('web');
         $this->assertNotSame($sessionId, session()->getId());
+        $cookie = config('session.cookie');
+        $this->withCredentials()->withCookie($cookie, $login->getCookie($cookie)->getValue())
+            ->withHeader('Origin', 'http://localhost:5173');
+        Auth::forgetGuards();
         $this->getJson('/api/auth/me')->assertOk()->assertJsonPath('data.company.status', 'pending');
         $this->postJson('/logout')->assertOk();
         $this->assertGuest('web');

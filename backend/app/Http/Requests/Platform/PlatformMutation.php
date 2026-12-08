@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Platform;
 
 use App\Enums\BillingCycle;
+use App\Http\Requests\Auth\ChangePasswordRequest;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -27,11 +28,6 @@ class PlatformMutation extends FormRequest
             'plan_id' => ['required', 'integer', 'min:1', Rule::exists('plans', 'id')],
             'billing_cycle' => ['required', Rule::enum(BillingCycle::class)],
         ];
-        $passwordFormat = function ($attribute, $value, $fail): void {
-            if (strlen($value) > 72 || str_contains($value, "\0")) {
-                $fail('Passwords must be at most 72 bytes and cannot contain null bytes.');
-            }
-        };
 
         return match ($this->route()->getName()) {
             'platform.companies.reject' => ['reason' => ['required', 'string', 'max:2000']],
@@ -51,11 +47,7 @@ class PlatformMutation extends FormRequest
             'platform.subscriptions.renew' => $subscription,
             'platform.subscriptions.activate' => ['payment_confirmed' => ['required', 'accepted']],
             'platform.profile.update' => ['name' => ['sometimes', 'required', 'string', 'max:255'], 'phone' => ['sometimes', 'nullable', 'string', 'max:255']],
-            'platform.profile.password' => [
-                'current_password' => ['bail', 'required', 'string', $passwordFormat],
-                'password' => ['bail', 'required', 'string', 'confirmed', 'min:12', 'different:current_password', $passwordFormat],
-                'password_confirmation' => ['bail', 'required', 'string', $passwordFormat],
-            ],
+            'platform.profile.password' => ChangePasswordRequest::changeRules(),
             default => [],
         };
     }

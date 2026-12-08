@@ -4,20 +4,22 @@ import { Link, Navigate, Outlet, useNavigate } from 'react-router'
 import { useAuth, useLocale } from '../../context/contexts'
 import { useAction } from '../../hooks/useAction'
 import { registerCompany } from '../../services/authService'
-import { ActionError, Brand, Button, Card, InputField, LinkButton, Loading, PasswordField, Submit } from '../../components/ui'
+import { ActionError, Brand, Button, InputField, LinkButton, Loading, PasswordField, Submit } from '../../components/ui'
 import { PreferencesControls } from '../../components/PreferencesControls'
+import { SessionDestination } from './CompanyAccess'
+import { SessionState } from './SessionState'
 
-function PublicShell({ children }) {
+export function PublicShell({ children, tenant = false }) {
   const { t } = useLocale()
   return <div className="auth-layout">
     <aside className="auth-aside">
       <Brand />
       <div className="auth-intro">
         <span className="auth-emblem"><LayoutGrid size={38} strokeWidth={1.5} /></span>
-        <h2>{t('Platform administration')}</h2>
-        <p>{t('Manage companies, subscriptions, and access across STOCKMIND.')}</p>
+        <h2>{t(tenant ? 'Company administration' : 'Platform administration')}</h2>
+        <p>{t(tenant ? 'Manage your company account and access.' : 'Manage companies, subscriptions, and access across STOCKMIND.')}</p>
       </div>
-      <div className="auth-secure"><ShieldCheck size={18} />{t('Secure administrator access')}</div>
+      <div className="auth-secure"><ShieldCheck size={18} />{t(tenant ? 'Secure account access' : 'Secure administrator access')}</div>
     </aside>
     <main className="auth-main">
       <div className="auth-header"><div className="auth-mobile-brand"><Brand /></div><PreferencesControls /></div>
@@ -29,14 +31,12 @@ function PublicShell({ children }) {
 export function LoginPage() {
   const { t } = useLocale()
   const { login } = useAuth()
-  const navigate = useNavigate()
   const action = useAction()
 
   function submit(event) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    void action.run(() => login({ email: data.get('email').trim(), password: data.get('password') }),
-      account => navigate(account.role === 'super_admin' ? '/platform/dashboard' : '/account-status', { replace: true }))
+    void action.run(() => login({ email: data.get('email').trim(), password: data.get('password') }))
   }
 
   return <PublicShell><div className="auth-form">
@@ -98,20 +98,10 @@ export function RegistrationPage() {
   </div></PublicShell>
 }
 
-function SessionState() {
-  const { phase, error, retry } = useAuth()
-  const { t } = useLocale()
-  if (phase === 'loading') return <div className="screen-center"><Loading compact /></div>
-  return <div className="screen-center"><Card title="Could not check your session">
-    <ActionError error={{ message: error?.response ? 'The server could not complete the request.' : 'The server could not be reached.' }} />
-    <Button onClick={retry}>{t('Retry')}</Button>
-  </Card></div>
-}
-
 export function GuestRoute() {
   const auth = useAuth()
   if (['loading', 'error'].includes(auth.phase)) return <SessionState />
-  if (auth.authenticated) return <Navigate to={auth.isPlatform ? '/platform/dashboard' : '/account-status'} replace />
+  if (auth.authenticated) return <SessionDestination />
   return <Outlet />
 }
 
@@ -120,28 +110,67 @@ export function PlatformRoute() {
   if (['loading', 'error'].includes(auth.phase)) return <SessionState />
   if (auth.phase === 'forbidden') return <Navigate to="/forbidden" replace />
   if (!auth.authenticated) return <Navigate to="/login" replace />
-  return auth.isPlatform ? <Outlet /> : <Navigate to="/account-status" replace />
+  return auth.isPlatform ? <Outlet /> : <Navigate to={auth.user.must_change_password ? '/change-password' : '/account-status'} replace />
 }
 
 export function Entry() {
-  const auth = useAuth()
-  if (['loading', 'error'].includes(auth.phase)) return <SessionState />
-  return <Navigate to={auth.isPlatform ? '/platform/dashboard' : auth.authenticated ? '/account-status' : '/login'} replace />
+  return <SessionDestination />
+}
+
+const companyReasons = {
+  pending: 'Your company is awaiting approval.',
+  rejected: 'Your company registration was rejected.',
+  suspended: 'Your company is suspended.',
+}
+const subscriptionReasons = {
+  none: 'Your company does not have a subscription.',
+  pending: 'Your company subscription is pending.',
+  expired: 'Your company subscription has expired.',
+  cancelled: 'Your company subscription was cancelled.',
+  scheduled: 'Your company subscription has a future start date.',
+  invalid: 'Your company subscription requires review.',
+  overlapping: 'Overlapping subscriptions require review.',
 }
 
 export function AccountStatusPage({ forbidden = false }) {
-  const { t } = useLocale()
-  const { user, phase, isPlatform, logout } = useAuth()
+  const { t, date } = useLocale()
+  const { user, phase, isPlatform, logout, companyStatus } = useAuth()
   const action = useAction()
   const navigate = useNavigate()
   if (phase === 'loading' || phase === 'error') return <SessionState />
   if (!forbidden && !user && phase !== 'forbidden') return <Navigate to="/login" replace />
   if (!forbidden && isPlatform) return <Navigate to="/platform/dashboard" replace />
-  const title = forbidden || !user ? 'Access denied' : 'Company account status'
-  return <PublicShell><div className="auth-form">
-    <h1>{t(title)}</h1>
-    <p className="muted">{t(user ? 'Platform administration requires a Super Admin account.' : 'This account cannot access the requested area.')}</p>
-    {user?.company && <div className="notice">{user.company.name} <strong>{t(user.company.status)}</strong></div>}
+  const denied = forbidden || !user
+  const isCompany = !denied && user.role === 'company_admin'
+  const status = isCompany ? companyStatus.data : null
+  const forced = user?.must_change_password || status?.must_change_password
+  const reason = denied ? 'This account cannot access the requested area.'
+    : forced ? 'Change your temporary password to continue.'
+    : status?.operations_allowed ? 'Company operations are available.'
+    : status ? companyReasons[status.company_status] ?? subscriptionReasons[status.subscription_state] ?? 'Company operations are unavailable.'
+    : isCompany ? null : 'Your employee workspace will be available in a later milestone.'
+
+  return <PublicShell tenant={!denied}><div className="auth-form">
+    <h1>{t(denied ? 'Access denied' : 'Company account status')}</h1>
+    {reason && <p className="muted">{t(reason)}</p>}
+    {user?.company && !denied && <div className="notice"><bdi>{user.company.name}</bdi> <strong>{t(status?.company_status ?? user.company.status)}</strong></div>}
+    {isCompany && companyStatus.loading && <Loading compact />}
+    {isCompany && <ActionError error={companyStatus.error} />}
+    {status && <div className="stack">
+      <p>{t('Subscription')} · <strong>{t(status.subscription_state === 'none' ? 'No subscription' : status.subscription_state)}</strong></p>
+      {status.subscription && <small className="muted">{t('Starts at')} {date(status.subscription.starts_at)} · {t('Expires at')} {date(status.subscription.expires_at)}</small>}
+    </div>}
+    <div className="page-actions">
+      {!!forced && !denied && <LinkButton to="/change-password">{t('Change password')}</LinkButton>}
+      {status?.operations_allowed && !forced && <LinkButton to="/company/dashboard">{t('Dashboard')}</LinkButton>}
+      {isCompany && !forced && !companyStatus.loading && <>
+        <LinkButton variant="secondary" to="/company/subscription">{t('Subscription')}</LinkButton>
+        <LinkButton variant="secondary" to="/company/payments">{t('Payments')}</LinkButton>
+        <LinkButton variant="secondary" to="/company/notifications">{t('Notifications')}</LinkButton>
+        <LinkButton variant="secondary" to="/company/profile">{t('Profile')}</LinkButton>
+      </>}
+      {isCompany && <Button variant="ghost" disabled={companyStatus.loading} onClick={companyStatus.refresh}>{t('Refresh status')}</Button>}
+    </div>
     <ActionError error={action.error} />
     {(user || phase === 'forbidden')
       ? <Button busy={action.busy} onClick={() => void action.run(logout, () => navigate('/login', { replace: true }))}>{t('Sign out')}</Button>

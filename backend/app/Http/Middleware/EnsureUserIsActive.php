@@ -13,7 +13,7 @@ class EnsureUserIsActive
     {
         if (!$request->user()) abort(401);
         if (!$this->accounts->current($request->user())) {
-            if ($request->hasSession()) app(AuthService::class)->logout($request);
+            if ($request->hasSession()) app(AuthService::class)->logout($request, currentDeviceOnly: true);
             abort(403, 'Account disabled.');
         }
         return $next($request);

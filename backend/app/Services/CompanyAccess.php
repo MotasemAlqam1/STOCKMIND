@@ -6,7 +6,9 @@ use App\Enums\CompanyStatus;
 use App\Enums\SubscriptionStatus;
 use App\Models\Company;
 use App\Models\Subscription;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
 class CompanyAccess
@@ -17,9 +19,10 @@ class CompanyAccess
             ->first(['status'])?->getRawOriginal('status') === CompanyStatus::Active->value;
     }
 
-    public function activeSubscription(int $companyId): ?Subscription
+    public function activeSubscription(int $companyId, ?CarbonInterface $at = null, bool $lock = false): ?Subscription
     {
-        $subscriptions = $this->activeWindows(now())->where('company_id', $companyId)
+        $subscriptions = $this->activeWindows($at ?? now())->where('company_id', $companyId)
+            ->when($lock, fn (Builder $query) => $query->lockForUpdate())
             ->limit(2)
             ->get();
 
@@ -29,11 +32,25 @@ class CompanyAccess
 
         $subscription = $subscriptions->first();
 
+        $start = self::date($subscription->getRawOriginal('starts_at'));
+        $end = self::date($subscription->getRawOriginal('expires_at'));
+
         return $subscription->getRawOriginal('status') === SubscriptionStatus::Active->value
-            && !str_starts_with($subscription->getRawOriginal('starts_at'), '0000-')
+            && $start && $end && $start->lt($end)
             && is_array($subscription->plan_snapshot) && !array_is_list($subscription->plan_snapshot)
             ? $subscription
             : null;
+    }
+
+    public static function date(?string $value): ?CarbonImmutable
+    {
+        if ($value === null || str_starts_with($value, '0000-')
+            || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/D', $value)) {
+            return null;
+        }
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, new \DateTimeZone(config('app.timezone')));
+
+        return $parsed && $parsed->format('Y-m-d H:i:s') === $value ? CarbonImmutable::instance($parsed) : null;
     }
 
     public function activeWindows(CarbonInterface $now): Builder

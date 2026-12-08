@@ -165,7 +165,9 @@ echo 'DISPOSABLE_ACCOUNTS_SEEDED';
         }
 
         await runCollection('STOCKMIND_Auth.postman_collection.json', 'STOCKMIND_Local.postman_environment.json');
-        await runCollection('STOCKMIND_Platform.postman_collection.json', 'STOCKMIND_Platform_Local.postman_environment.json');
+        if (!process.argv.includes('--auth-only')) {
+            await runCollection('STOCKMIND_Platform.postman_collection.json', 'STOCKMIND_Platform_Local.postman_environment.json');
+        }
     } finally {
         if (server?.pid && server.exitCode === null && server.signalCode === null) {
             const exited = once(server, 'exit');

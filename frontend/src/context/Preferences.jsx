@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router'
 import { LocaleContext, ThemeContext } from './contexts'
 import { arabic } from '../locales/ar'
 import { english } from '../locales/en'
+import { companyArabic, companyEnglish } from '../locales/company'
 import { dateTime, money } from '../utils/format'
 
 export function Preferences({ children }) {
+  const { pathname } = useLocation()
+  const companyArea = pathname.startsWith('/company') || ['/account-status', '/change-password'].includes(pathname)
   const [theme, setTheme] = useState(() => localStorage.getItem('stockmind.theme') === 'dark' ? 'dark' : 'light')
   const [language, setLanguage] = useState(() => localStorage.getItem('stockmind.language') === 'ar' ? 'ar' : 'en')
 
@@ -16,12 +20,18 @@ export function Preferences({ children }) {
   useEffect(() => {
     document.documentElement.lang = language
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr'
-    document.title = language === 'ar' ? 'STOCKMIND · إدارة المنصة' : 'STOCKMIND · Platform Administration'
     localStorage.setItem('stockmind.language', language)
   }, [language])
 
+  useEffect(() => {
+    const title = companyArea
+      ? (language === 'ar' ? 'إدارة الشركة' : 'Company Administration')
+      : (language === 'ar' ? 'إدارة المنصة' : 'Platform Administration')
+    document.title = 'STOCKMIND · ' + title
+  }, [companyArea, language])
+
   const translate = (label, values = {}) => {
-    const text = (language === 'ar' ? arabic[label] : english[label]) ?? label
+    const text = (language === 'ar' ? companyArabic[label] ?? arabic[label] : companyEnglish[label] ?? english[label]) ?? label
     return typeof text === 'string' ? text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '') : text
   }
 

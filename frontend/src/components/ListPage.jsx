@@ -35,7 +35,7 @@ export function FilterField({ config, value, change }) {
   </SelectField>
   return <InputField name={config.key} label={config.label} type={config.type ?? 'number'}
     {...((config.type ?? 'number') === 'number' && { min: 1, step: 1 })} value={value}
-    onChange={event => change(event.target.value)} />
+    maxLength={config.maxLength} onChange={event => change(config.transform ? config.transform(event.target.value) : event.target.value)} />
 }
 
 export function ListPage({ title, description, loader, filters = [], sorts, columns, actions, customTable, revision = 0, feedback }) {

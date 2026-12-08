@@ -75,6 +75,42 @@ class PermissionService
         return $this->writeOverride($actor, $target, $permission, PermissionEffect::Revoke);
     }
 
+    public function updateOverrides(User $actor, User $target, array $overrides): void
+    {
+        $this->withOverrideAuthority($actor, $target, array_column($overrides, 'permission'), function (User $administrator, User $employee) use ($overrides) {
+            foreach ($overrides as $override) {
+                $this->saveOverride($administrator, $employee, $override['permission'], PermissionEffect::from($override['effect']));
+            }
+        });
+    }
+
+    public function resetOverride(User $actor, User $target, string $permission): void
+    {
+        $this->withOverrideAuthority($actor, $target, [$permission], function (User $administrator, User $employee) use ($permission) {
+            $this->overrideQuery($employee, $permission)->delete();
+        });
+    }
+
+    public function overrideApplies(User $target, UserPermission $override): bool
+    {
+        if (!$target->is_active || !$this->canDelegate($target, $override->permission)) {
+            return false;
+        }
+
+        return match (PermissionEffect::tryFrom((string) $override->getRawOriginal('effect'))) {
+            PermissionEffect::Revoke => true,
+            PermissionEffect::Grant => $this->validGrantor($target, $override->assignedBy, $override->permission),
+            default => false,
+        };
+    }
+
+    public function canDelegate(User $target, string $permission): bool
+    {
+        return in_array($permission, config('permissions.company'), true)
+            && in_array($permission, config('permissions.ceilings.'.$target->role->value, []), true)
+            && !in_array($permission, config('permissions.non_delegable'), true);
+    }
+
     private function effectivePermissions(User $user): array
     {
         $defaults = config('permissions.defaults.'.$user->role->value, []);
@@ -92,7 +128,7 @@ class PermissionService
         foreach ($overrides as $override) {
             $permission = $override->permission;
 
-            if (!$this->canDelegate($user, $permission)) {
+            if (!$this->overrideApplies($user, $override)) {
                 continue;
             }
 
@@ -100,7 +136,7 @@ class PermissionService
 
             if ($effect === PermissionEffect::Revoke) {
                 $revocations[] = $permission;
-            } elseif ($effect === PermissionEffect::Grant && $this->validGrantor($user, $override->assignedBy, $permission)) {
+            } elseif ($effect === PermissionEffect::Grant) {
                 $grants[] = $permission;
             }
         }
@@ -110,11 +146,17 @@ class PermissionService
 
     private function writeOverride(User $actor, User $target, string $permission, PermissionEffect $effect): UserPermission
     {
+        return $this->withOverrideAuthority($actor, $target, [$permission],
+            fn (User $administrator, User $employee) => $this->saveOverride($administrator, $employee, $permission, $effect));
+    }
+
+    private function withOverrideAuthority(User $actor, User $target, array $keys, \Closure $operation): mixed
+    {
         if (!$actor->exists || !$target->exists) {
             throw new AuthorizationException('Permission override is not allowed.');
         }
 
-        return DB::transaction(function () use ($actor, $target, $permission, $effect) {
+        return DB::transaction(function () use ($actor, $target, $keys, $operation) {
             // Lock both persisted identities in the same order for all override writes.
             $actorId = $actor->getRawOriginal('id');
             $targetId = $target->getRawOriginal('id');
@@ -122,27 +164,38 @@ class PermissionService
             $administrator = $users->get($actorId);
             $employee = $users->get($targetId);
 
-            if (!$this->canManage($administrator, $employee)
-                || !$this->canDelegate($employee, $permission)
-                || !in_array($permission, $this->effectivePermissions($administrator), true)) {
+            if (!$this->canManage($administrator, $employee)) {
                 throw new AuthorizationException('Permission override is not allowed.');
             }
+            $authority = $this->effectivePermissions($administrator);
+            foreach ($keys as $permission) {
+                if (!$this->canDelegate($employee, $permission) || !in_array($permission, $authority, true)) {
+                    throw new AuthorizationException('Permission override is not allowed.');
+                }
+            }
 
-            $override = UserPermission::query()->where('company_id', $employee->company_id)
-                ->where('user_id', $employee->id)
-                ->where('permission', $permission)
-                ->first() ?? new UserPermission;
-
-            $override->forceFill([
-                'company_id' => $employee->company_id,
-                'user_id' => $employee->id,
-                'permission' => $permission,
-                'effect' => $effect,
-                'assigned_by' => $administrator->id,
-            ])->save();
-
-            return $override;
+            return $operation($administrator, $employee);
         }, 3);
+    }
+
+    private function saveOverride(User $administrator, User $employee, string $permission, PermissionEffect $effect): UserPermission
+    {
+        $override = $this->overrideQuery($employee, $permission)->lockForUpdate()->first() ?? new UserPermission;
+        $override->forceFill([
+            'company_id' => $employee->company_id,
+            'user_id' => $employee->id,
+            'permission' => $permission,
+            'effect' => $effect,
+            'assigned_by' => $administrator->id,
+        ])->save();
+
+        return $override;
+    }
+
+    private function overrideQuery(User $employee, string $permission): \Illuminate\Database\Eloquent\Builder
+    {
+        return UserPermission::query()->where('company_id', $employee->company_id)
+            ->where('user_id', $employee->id)->where('permission', $permission);
     }
 
     private function canManage(?User $actor, ?User $target): bool
@@ -155,13 +208,6 @@ class PermissionService
             && $actor->id !== $target->id
             && in_array('company.permissions.manage', $this->effectivePermissions($actor), true)
             && $this->companies->allowsOperations($actor->company_id);
-    }
-
-    private function canDelegate(User $target, string $permission): bool
-    {
-        return in_array($permission, config('permissions.company'), true)
-            && in_array($permission, config('permissions.ceilings.'.$target->role->value, []), true)
-            && !in_array($permission, config('permissions.non_delegable'), true);
     }
 
     private function validGrantor(User $target, ?User $grantor, string $permission): bool

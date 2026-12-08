@@ -17,6 +17,7 @@ class AuthService
     public function __construct(
         private readonly AccountAccess $accounts,
         private readonly NotificationService $notifications,
+        private readonly TenantSessionCredentials $tenantCredentials,
     ) {}
 
     public function register(array $data): User
@@ -48,24 +49,38 @@ class AuthService
         if (RateLimiter::tooManyAttempts($key, 5)) {
             throw new HttpException(429, 'Too many login attempts.', null, ['Retry-After'=>(string) RateLimiter::availableIn($key)]);
         }
-        // Session guard validates credentials and handles password rehashing.
-        if (!Auth::guard('web')->attempt($credentials)) {
+        // The guard may rehash the password during login. Serialize that write with password reset.
+        $user = DB::transaction(function () use ($credentials) {
+            $guard = Auth::guard('web');
+            $credentials[] = static fn ($query) => $query->lockForUpdate();
+
+            return $guard->attempt($credentials) ? $guard->user() : null;
+        });
+        if (!$user) {
             RateLimiter::hit($key, 60);
             throw ValidationException::withMessages(['email'=>'Invalid credentials.']);
         }
-        $user = Auth::guard('web')->user();
         if (!$this->accounts->isEligible($user)) {
-            $this->logout($request);
+            $this->logout($request, currentDeviceOnly: true);
             RateLimiter::hit($key, 60);
             throw new HttpException(403, 'Account disabled.');
         }
         RateLimiter::clear($key);
         $request->session()->regenerate();
+        if (!$user->isSuperAdmin()) {
+            $this->tenantCredentials->pin($request, $user);
+        }
+
         return $user->load('company');
     }
-    public function logout(Request $request): void
+    public function logout(Request $request, bool $currentDeviceOnly = false): void
     {
-        Auth::guard('web')->logout();
+        $guard = Auth::guard('web');
+        if ($currentDeviceOnly || $guard->user()?->company_id !== null) {
+            $guard->logoutCurrentDevice();
+        } else {
+            $guard->logout();
+        }
         $request->session()->invalidate();
         $request->session()->regenerateToken();
     }

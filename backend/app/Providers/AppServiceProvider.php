@@ -53,6 +53,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('platform-password', fn (Request $request) => Limit::perMinute(5)
             ->by((string) ($request->user()?->id ?? $request->ip())));
 
+        foreach (['tenant-password', 'tenant-employee-password'] as $limiter) {
+            RateLimiter::for($limiter, fn (Request $request) => Limit::perMinute(5)
+                ->by((string) ($request->user()?->id ?? $request->ip())));
+        }
+
         foreach ([...config('permissions.platform'), ...config('permissions.company')] as $permission) {
             Gate::define($permission, fn (User $user) => app(PermissionService::class)->allowsOperation($user, $permission));
         }

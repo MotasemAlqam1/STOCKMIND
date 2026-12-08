@@ -22,3 +22,7 @@ export async function registerCompany(payload) {
   await initializeCsrf()
   await api.post('/api/auth/register-company', payload)
 }
+
+export async function changeTenantPassword(payload) {
+  await api.patch('/api/auth/password', payload)
+}

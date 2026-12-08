@@ -2,7 +2,7 @@
   "info": {
     "name": "STOCKMIND Phase 04 - Sanctum SPA Auth",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Local only. Import and select STOCKMIND Local Auth. Set admin_email to the seeded super admin email and set admin_password and demo_password to the actual seeded account passwords using local Postman values. Request scripts read credentials from the active environment. The Laravel .env is not imported by Postman. Leave credentials blank in exported files. Keep the cookie jar enabled, clear localhost cookies before starting, and run requests in order. Each full run creates one pending company and user."
+    "description": "Use a verified disposable database and an isolated loopback API on port 18081. Select STOCKMIND Local Auth and set allow_mutations=true locally after checking the database. Use only disposable account credentials and leave exported credential values blank. Enable the cookie jar and run requests in order. Each full run creates one pending company and user."
   },
   "variable": [
     {
@@ -20,6 +20,13 @@
       "script": {
         "type": "text/javascript",
         "exec": [
+          "const authBase = pm.environment.get('base_url');",
+          "if (pm.request.method !== 'GET' && (pm.environment.get('allow_mutations') !== 'true' || !['http://127.0.0.1:18081', 'http://localhost:18081'].includes(authBase))) {",
+          "  pm.request.url.update('http://127.0.0.1:1/stockmind-blocked');",
+          "  pm.execution.setNextRequest(null);",
+          "  if (typeof pm.execution.skipRequest === 'function') pm.execution.skipRequest();",
+          "  throw new Error('Use the verified isolated loopback API and enable mutations in the local environment.');",
+          "}",
           "if (pm.request.headers.has('X-XSRF-TOKEN')) {",
           "  const token = pm.collectionVariables.get('xsrf_token') || '';",
           "  pm.request.headers.upsert({ key: 'X-XSRF-TOKEN', value: token });",

@@ -62,14 +62,14 @@ For platform routes, use scalar route IDs and explicit platform queries after th
 
 ```php
 [
-    'auth:sanctum', 'user.active', 'tenant', 'company.active',
+    'auth:sanctum', 'user.active', 'tenant.session', 'tenant', 'password.changed', 'company.active',
     'subscription.active', 'permission:company.warehouses.view', 'warehouse.access',
 ]
 ```
 
 Sanctum session middleware and authentication run first. Active-account, role, tenant, company, subscription, and permission checks run before implicit binding where present. Warehouse checks run after binding and before Laravel's `can` middleware. Place model-level policies after the lookups and use a separate operation-specific permission for each action.
 
-Current-user and other narrowly scoped account status routes use `auth:sanctum` and `user.active`. Add `tenant` plus the company view policy for a future tenant status route with a company identifier. Restrict its response to account status fields. These routes can serve pending, rejected, suspended, and unsubscribed accounts. Login and logout retain their Phase 04 route protection.
+Current-user lookup uses `auth:sanctum` and `user.active` and checks the credential fingerprint for tenant sessions. The Company account-status route also requires the Company Admin role, a tenant context, and the own-company policy. It serves pending, rejected, suspended, and unsubscribed accounts and remains accessible during a forced password change. Other Company account routes require `password.changed` and the relevant permissions and ownership checks. Billing and notification permissions use account-level RBAC without the operational company and subscription Gate. See the [Company Admin API](company-admin-api.md#authentication-and-access-groups).
 
 A future renewal route uses `auth:sanctum`, `user.active`, `tenant`, `role:company_admin`, `company.active`, `permission:company.subscription.manage`, and `can:renewSubscription,company`. This permits the administrator of its own active company to renew without a current subscription. No renewal endpoint is registered in Phase 05.
 

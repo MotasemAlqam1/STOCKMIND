@@ -74,6 +74,7 @@ class PlatformApiTest extends AuthorizationTestCase
         $other = User::factory()->superAdmin()->create();
         $company = $this->company();
         $target = User::factory()->forCompany($company)->create();
+        $this->subscribe($company, ['plan_snapshot' => ['name' => 'Purchased', 'employee_limit' => 1]]);
         $this->actingAs($platform, 'web');
         $this->seedSessions([$target, $other]);
         $this->getJson(self::API."/users?company_id={$company->id}&role=warehouse_employee&is_active=1")

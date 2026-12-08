@@ -142,10 +142,16 @@ class AuthorizationTest extends AuthorizationTestCase
     {
         $company = $this->company($status);
         $this->subscribe($company);
-        $admin = User::factory()->forCompany($company, UserRole::CompanyAdmin)->create();
+        $password = \Illuminate\Support\Str::random(24);
+        $admin = User::factory()->forCompany($company, UserRole::CompanyAdmin)->create(['password' => $password]);
 
-        $this->actingAs($admin)->getJson('/authorization-test/operations')->assertForbidden()->assertJsonPath('code', 'company_inactive');
+        $login = $this->postJson('/login', ['email' => $admin->email, 'password' => $password])->assertOk();
+        $cookie = config('session.cookie');
+        $this->withCredentials()->withCookie($cookie, $login->getCookie($cookie)->getValue())
+            ->withHeader('Origin', 'http://localhost:5173');
+        \Illuminate\Support\Facades\Auth::forgetGuards();
         $this->getJson('/api/auth/me')->assertOk()->assertJsonPath('data.company.status', $status->value);
+        $this->getJson('/authorization-test/operations')->assertForbidden()->assertJsonPath('code', 'company_inactive');
         $this->getJson('/authorization-test/renew/'.$company->id)->assertForbidden();
     }
 

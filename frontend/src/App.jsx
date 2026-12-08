@@ -11,8 +11,11 @@ import { SubscriptionDetails, SubscriptionEditor, SubscriptionsList } from './pa
 import { PaymentDetails, PaymentsList } from './pages/platform/Payments'
 import NotificationsPage from './pages/platform/Notifications'
 import ProfilePage from './pages/platform/Profile'
+import { CompanyRoute } from './pages/auth/CompanyAccess'
+import { ChangePasswordPage } from './pages/auth/ChangePassword'
 
 const Dashboard = lazy(() => import('./pages/platform/Dashboard'))
+const CompanyWorkspace = lazy(() => import('./pages/company/CompanyWorkspace'))
 
 function RecordPage({ page: Page }) {
   const { id } = useParams()
@@ -28,7 +31,11 @@ export default function App() {
         <Route path="/register-company" element={<RegistrationPage />} />
       </Route>
       <Route path="/account-status" element={<AccountStatusPage />} />
+      <Route path="/change-password" element={<ChangePasswordPage />} />
       <Route path="/forbidden" element={<AccountStatusPage forbidden />} />
+      <Route element={<CompanyRoute />}>
+        <Route path="/company/*" element={<Suspense fallback={<Loading />}><CompanyWorkspace /></Suspense>} />
+      </Route>
       <Route element={<PlatformRoute />}>
         <Route path="/platform" element={<PlatformLayout />}>
           <Route index element={<Navigate to="dashboard" replace />} />
