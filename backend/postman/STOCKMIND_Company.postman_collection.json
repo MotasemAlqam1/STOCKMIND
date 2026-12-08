@@ -214,7 +214,7 @@
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
                   "const result = pm.response.json();",
-                  "pm.test('Response contract', () => { try { pm.expect(result.data.employees.active).to.eql(2); pm.expect(result.data.employees.inactive).to.eql(1); pm.expect(result.data.warehouse_count).to.eql(3); pm.expect(result.data.part_count).to.eql(0); pm.expect(result.data.recent_notifications).to.have.lengthOf(1); } catch (error) { pm.execution.setNextRequest(null); throw error; } });",
+                  "pm.test('Response contract', () => { try { pm.expect(result.data.employees.active).to.eql(2); pm.expect(result.data.employees.inactive).to.eql(1); pm.expect(result.data.warehouse_count).to.eql(2); pm.expect(result.data.part_count).to.eql(0); pm.expect(result.data.recent_notifications).to.have.lengthOf(1); } catch (error) { pm.execution.setNextRequest(null); throw error; } });",
                   "if (pm.response.code >= 500) pm.execution.setNextRequest(null);"
                 ]
               }

@@ -2,11 +2,14 @@
 
 namespace App\Services\Company;
 
-use App\Models\{Part, Subscription, User, Warehouse};
-use App\Services\EmployeeCapacity;
+use App\Models\{Subscription, User};
+use App\Services\{EmployeeCapacity, SubscriptionCapacity};
+use App\Support\Tenancy\TenantContext;
 
 class PlanUsageService
 {
+    public function __construct(private readonly TenantContext $tenant) {}
+
     public function employeeCounts(): array
     {
         $byRole = array_fill_keys(EmployeeCapacity::roles(), ['active' => 0, 'inactive' => 0]);
@@ -26,18 +29,19 @@ class PlanUsageService
     public function data(?Subscription $subscription, ?int $activeEmployees = null): array
     {
         $snapshot = $subscription?->plan_snapshot ?? [];
+        $companyId = $this->tenant->requireCompanyId();
 
         return [
             'subscription_id' => $subscription?->id,
             'employees' => $this->category($snapshot, 'employee_limit', $activeEmployees ?? $this->employeeCounts()['active']),
-            'warehouses' => $this->category($snapshot, 'warehouse_limit', Warehouse::query()->forTenant()->count()),
-            'parts' => $this->category($snapshot, 'part_limit', Part::query()->forTenant()->count()),
+            'warehouses' => $this->category($snapshot, 'warehouse_limit', SubscriptionCapacity::activeWarehouses($companyId)->count()),
+            'parts' => $this->category($snapshot, 'part_limit', SubscriptionCapacity::activeParts($companyId)->count()),
         ];
     }
 
     private function category(array $snapshot, string $key, int $used): array
     {
-        [$state, $limit] = EmployeeCapacity::limit($snapshot, $key);
+        [$state, $limit] = SubscriptionCapacity::limit($snapshot, $key);
 
         return [
             'used' => $used, 'limit_state' => $state, 'limit' => $limit,

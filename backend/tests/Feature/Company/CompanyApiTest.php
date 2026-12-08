@@ -223,7 +223,7 @@ class CompanyApiTest extends AuthorizationTestCase
         $otherNotification = $other->notifications()->firstOrFail();
         $this->login($admin);
         $this->send('GET', '/dashboard')->assertOk()->assertJsonPath('data.employees.active', 1)
-            ->assertJsonPath('data.warehouse_count', 1)->assertJsonPath('data.part_count', 0)
+            ->assertJsonPath('data.warehouse_count', 0)->assertJsonPath('data.part_count', 0)
             ->assertJsonCount(1, 'data.recent_notifications')->assertJsonMissingPath('data.recent_notifications.0.data.private');
         $this->send('GET', '/settings')->assertOk();
         $this->send('PATCH', '/settings', ['currency' => 'USD'])->assertUnprocessable();

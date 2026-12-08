@@ -4,6 +4,7 @@ import { LocaleContext, ThemeContext } from './contexts'
 import { arabic } from '../locales/ar'
 import { english } from '../locales/en'
 import { companyArabic, companyEnglish } from '../locales/company'
+import { operationsArabic } from '../locales/operations'
 import { dateTime, money } from '../utils/format'
 
 export function Preferences({ children }) {
@@ -31,7 +32,8 @@ export function Preferences({ children }) {
   }, [companyArea, language])
 
   const translate = (label, values = {}) => {
-    const text = (language === 'ar' ? companyArabic[label] ?? arabic[label] : companyEnglish[label] ?? english[label]) ?? label
+    const operationsLabel = companyArea ? operationsArabic[label] : undefined
+    const text = (language === 'ar' ? companyArabic[label] ?? operationsLabel ?? arabic[label] : companyEnglish[label] ?? english[label]) ?? label
     return typeof text === 'string' ? text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '') : text
   }
 

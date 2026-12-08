@@ -1,0 +1,140 @@
+import { useCallback, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Copy } from 'lucide-react'
+import { ActionError, Button, Card, Feedback, LinkButton, PageHeader, ResourceState } from '../../../components/ui'
+import { useLocale } from '../../../context/contexts'
+import { useResource } from '../../../hooks/useResource'
+import { categories, parts } from '../../../services/catalog'
+import { partFields } from './fields'
+import { AddRecord, Capacity, Identifier, Lifecycle, OperationsList, RecordFacts, RecordLink } from './OperationsUI'
+import { standardFilters, statusColumn } from './listOptions'
+import { RecordForm } from './RecordForm'
+import { RecordPicker } from './RecordPicker'
+import { PartSupplierLookup } from './SupplierTerms'
+
+const base = '/company/parts'
+const groups = [
+  { title: 'Basic information', fields: partFields.slice(0, 2) },
+  { title: 'Identification', fields: partFields.slice(2, 5) },
+  { title: 'Vehicle compatibility', fields: partFields.slice(5, 9) },
+  { title: 'Additional details', fields: partFields.slice(9) },
+]
+const categoryPicker = { loader: categories.list, get: categories.get }
+const filters = [...standardFilters,
+  { key: 'category_id', render: (value, change) => <RecordPicker name="category_id" label="Category" {...categoryPicker}
+    value={value} onChange={change} clearable activeOnly={false} /> },
+  ...[['sku', 'SKU'], ['barcode', 'Barcode'], ['oem_number', 'OEM number']].map(([key, label]) => ({ key, label, type: 'text', maxLength: 100 })),
+]
+const sorts = [['name', 'Name'], ['sku', 'SKU'], ['manufacturer', 'Manufacturer'], ['id', 'ID'], ['created_at', 'Created at'], ['is_active', 'Status']]
+
+function Vehicle({ row }) {
+  const { number } = useLocale()
+  if (![row.vehicle_make, row.vehicle_model, row.year_from, row.year_to].some(Boolean)) return '—'
+  return <div className="cell-stack">
+    {(row.vehicle_make || row.vehicle_model) && <bdi>{[row.vehicle_make, row.vehicle_model].filter(Boolean).join(' ')}</bdi>}
+    {(row.year_from || row.year_to) && <small><bdi dir="ltr">{[row.year_from, row.year_to].map(value => value ? number(value) : '…').join(' – ')}</bdi></small>}
+  </div>
+}
+
+export function PartList() {
+  const labels = useRef(new Map())
+  const list = useCallback(async (query, signal) => {
+    const page = await parts.list(query, signal)
+    const missing = [...new Set(page.data.map(row => row.category_id))].filter(id => !labels.current.has(id))
+    for (let start = 0; start < missing.length && !signal.aborted; start += 8) {
+      await Promise.all(missing.slice(start, start + 8).map(async id => {
+        try {
+          const category = await categories.get(id, signal)
+          if (!signal.aborted) labels.current.set(id, category.name)
+        } catch (error) {
+          if (!signal.aborted && error.response?.status !== 404) throw error
+        }
+      }))
+    }
+    return { ...page, data: page.data.map(row => ({ ...row, categoryLabel: labels.current.get(row.category_id) })) }
+  }, [])
+
+  return <OperationsList className="operation-parts-list" title="Auto parts" description="Manage part identification, vehicle compatibility, and catalog status." loader={list}
+    actions={<AddRecord to={`${base}/new`}>Add part</AddRecord>} filters={filters} sorts={sorts} feedback={<Capacity kind="parts" />}
+    columns={[
+      { label: 'Name', render: row => <div className="operation-part-name"><RecordLink to={`${base}/${row.id}`} record={row} />
+        <small className="operation-part-sku"><Identifier value={row.sku} /></small></div> },
+      { label: 'SKU', render: row => <Identifier value={row.sku} /> },
+      { label: 'Category', render: row => <bdi>{row.categoryLabel ?? `#${row.category_id}`}</bdi> },
+      { label: 'OEM number', render: row => <Identifier value={row.oem_number} /> },
+      { label: 'Barcode', render: row => <Identifier value={row.barcode} /> },
+      { label: 'Manufacturer', render: row => <bdi>{row.manufacturer ?? '—'}</bdi> },
+      { label: 'Vehicle compatibility', render: row => <Vehicle row={row} /> }, statusColumn,
+    ]} />
+}
+
+export function PartForm() {
+  const { part: id } = useParams()
+  const { t } = useLocale()
+  const navigate = useNavigate()
+  const record = useResource(parts.get, id, Boolean(id))
+  const [revision, setRevision] = useState(0)
+  const back = id ? `${base}/${id}` : base
+  const form = row => <RecordForm record={row} groups={groups} submitLabel={id ? 'Save changes' : 'Create part'}
+    pickers={{ category_id: { ...categoryPicker, activeOnly: !row || row.is_active } }}
+    supplementary={<p className="notice">{row ? <>{t('SKU is fixed')} <Identifier value={row.sku} /></> : t('Laravel generates the SKU when you create the part.')}</p>}
+    save={id ? payload => parts.update(id, payload) : parts.create} onCancel={() => navigate(back)}
+    onConflict={() => setRevision(value => value + 1)}
+    onSaved={saved => navigate(`${base}/${saved.id}`, { replace: true, state: { feedback: 'Part saved.' } })} />
+
+  return <div className="stack page-stack operation-editor-page">
+    <PageHeader title={id ? 'Edit part' : 'Add part'} back={back} backLabel={id ? 'Back to part' : undefined} />
+    {!id && <Capacity kind="parts" revision={revision} />}
+    {id ? <ResourceState resource={record}>{form}</ResourceState> : form()}
+  </div>
+}
+
+function PartRecord({ row, basePath, showSuppliers, refresh, revision, refreshUsage, feedback, setFeedback }) {
+  const { t } = useLocale()
+  const category = useResource(categories.get, row.category_id)
+  const [copyError, setCopyError] = useState(false)
+
+  async function copySku() {
+    try {
+      await navigator.clipboard.writeText(row.sku)
+      setCopyError(false)
+      setFeedback('SKU copied.')
+    } catch {
+      setCopyError(true)
+    }
+  }
+
+  return <>
+    <PageHeader title={<bdi>{row.name}</bdi>} description="Part details" back={base}
+      actions={<><LinkButton to={`${basePath}/edit`} variant="secondary">{t('Edit part')}</LinkButton>
+        <Lifecycle record={row} reason="Positive stock, open purchase orders, and draft shipments can block deactivation."
+          parentBlocked={category.data?.is_active === false} run={() => row.is_active ? parts.deactivate(row.id) : parts.activate(row.id)}
+          onConflict={refreshUsage} onSaved={() => { setFeedback('Part status updated.'); refresh(); refreshUsage() }} /></>} />
+    <Feedback message={feedback} />
+    <Card title="Part information" actions={<Button variant="secondary" onClick={() => void copySku()}><Copy size={16} aria-hidden="true" />{t('Copy SKU')}</Button>}>
+      <ActionError error={copyError ? { message: 'Could not copy the SKU. Select and copy it manually.' } : null} />
+      <RecordFacts record={row} items={[
+        ['SKU', <Identifier value={row.sku} />], ['Category', <bdi>{category.data?.name ?? `#${row.category_id}`}</bdi>],
+        ['OEM number', <Identifier value={row.oem_number} />], ['Barcode', <Identifier value={row.barcode} />],
+        ['Manufacturer', row.manufacturer], ['Vehicle compatibility', <Vehicle row={row} />], ['Description', row.description],
+      ]} />
+      {category.data?.is_active === false && <p className="notice operation-inset">{t('Activate the category before activating this part.')}</p>}
+    </Card>
+    <Capacity kind="parts" revision={revision} />
+    {showSuppliers ? <PartSupplierLookup part={row} /> : <Card title="Part suppliers" actions={
+      <Link to={`${basePath}/suppliers`} className="inline-link">{t('View part suppliers')}</Link>} />}
+  </>
+}
+
+export function PartDetails({ showSuppliers = false }) {
+  const { part: id } = useParams()
+  const { state } = useLocation()
+  const resource = useResource(parts.get, id)
+  const [revision, setRevision] = useState(0)
+  const [feedback, setFeedback] = useState(state?.feedback)
+  return <div className="stack page-stack">
+    {!resource.data && <PageHeader title="Part details" back={base} />}
+    <ResourceState resource={resource}>{row => <PartRecord row={row} basePath={`${base}/${id}`} showSuppliers={showSuppliers}
+      refresh={resource.refresh} revision={revision} refreshUsage={() => setRevision(value => value + 1)} feedback={feedback} setFeedback={setFeedback} />}</ResourceState>
+  </div>
+}

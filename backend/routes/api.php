@@ -8,3 +8,4 @@ Route::get('/health', [HealthController::class,'index']);
 require __DIR__.'/stockmind-auth-api.php';
 require __DIR__.'/stockmind-platform-api.php';
 require __DIR__.'/stockmind-company-api.php';
+require __DIR__.'/stockmind-operations-api.php';

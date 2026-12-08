@@ -13,6 +13,25 @@ import { EmployeeForm } from './EmployeeForm'
 import { EmployeeList } from './EmployeeList'
 
 const Dashboard = lazy(() => import('./Dashboard'))
+const CategoryPage = lazy(() => import('./operations/CategoryPage'))
+const warehousePages = () => import('./operations/WarehousePages')
+const partPages = () => import('./operations/PartPages')
+const supplierPages = () => import('./operations/SupplierPages')
+const WarehouseList = lazy(() => warehousePages().then(module => ({ default: module.WarehouseList })))
+const WarehouseForm = lazy(() => warehousePages().then(module => ({ default: module.WarehouseForm })))
+const WarehouseDetails = lazy(() => warehousePages().then(module => ({ default: module.WarehouseDetails })))
+const FloorDetails = lazy(() => warehousePages().then(module => ({ default: module.FloorDetails })))
+const PartList = lazy(() => partPages().then(module => ({ default: module.PartList })))
+const PartForm = lazy(() => partPages().then(module => ({ default: module.PartForm })))
+const PartDetails = lazy(() => partPages().then(module => ({ default: module.PartDetails })))
+const SupplierList = lazy(() => supplierPages().then(module => ({ default: module.SupplierList })))
+const SupplierForm = lazy(() => supplierPages().then(module => ({ default: module.SupplierForm })))
+const SupplierDetails = lazy(() => supplierPages().then(module => ({ default: module.SupplierDetails })))
+
+function OperationsRoute({ page: Page, ...props }) {
+  const { warehouse, floor, part, supplier } = useParams()
+  return <Suspense fallback={<Loading />}><Page key={[warehouse, floor, part, supplier].join('/')} {...props} /></Suspense>
+}
 
 function EmployeeRoute() {
   const { id } = useParams()
@@ -28,6 +47,21 @@ export default function CompanyWorkspace() {
         <Route path="employees" element={<EmployeeList />} />
         <Route path="employees/new" element={<EmployeeForm />} />
         <Route path="employees/:id" element={<EmployeeRoute />} />
+        <Route path="warehouses" element={<OperationsRoute page={WarehouseList} />} />
+        <Route path="warehouses/new" element={<OperationsRoute page={WarehouseForm} />} />
+        <Route path="warehouses/:warehouse" element={<OperationsRoute page={WarehouseDetails} />} />
+        <Route path="warehouses/:warehouse/edit" element={<OperationsRoute page={WarehouseForm} />} />
+        <Route path="warehouses/:warehouse/floors/:floor" element={<OperationsRoute page={FloorDetails} />} />
+        <Route path="categories" element={<OperationsRoute page={CategoryPage} />} />
+        <Route path="parts" element={<OperationsRoute page={PartList} />} />
+        <Route path="parts/new" element={<OperationsRoute page={PartForm} />} />
+        <Route path="parts/:part" element={<OperationsRoute page={PartDetails} />} />
+        <Route path="parts/:part/edit" element={<OperationsRoute page={PartForm} />} />
+        <Route path="parts/:part/suppliers" element={<OperationsRoute page={PartDetails} showSuppliers />} />
+        <Route path="suppliers" element={<OperationsRoute page={SupplierList} />} />
+        <Route path="suppliers/new" element={<OperationsRoute page={SupplierForm} />} />
+        <Route path="suppliers/:supplier" element={<OperationsRoute page={SupplierDetails} />} />
+        <Route path="suppliers/:supplier/edit" element={<OperationsRoute page={SupplierForm} />} />
         <Route path="settings" element={<CompanySettings />} />
       </Route>
       <Route path="subscription" element={<CurrentSubscription />} />

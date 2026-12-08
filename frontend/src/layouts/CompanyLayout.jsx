@@ -1,4 +1,4 @@
-import { Bell, Building2, CreditCard, LayoutDashboard, ScrollText, Settings, ShieldCheck, Users } from 'lucide-react'
+import { Bell, Building2, CreditCard, LayoutDashboard, Package, ScrollText, Settings, Shapes, ShieldCheck, Truck, Users, Warehouse } from 'lucide-react'
 import { useAuth } from '../context/contexts'
 import { notifications } from '../services/company'
 import { WorkspaceLayout } from './WorkspaceLayout'
@@ -6,6 +6,10 @@ import { WorkspaceLayout } from './WorkspaceLayout'
 const operational = [
   ['dashboard', 'Dashboard', LayoutDashboard],
   ['employees', 'Employees', Users],
+  ['warehouses', 'Warehouses', Warehouse],
+  ['categories', 'Categories', Shapes],
+  ['parts', 'Auto parts', Package],
+  ['suppliers', 'Suppliers', Truck],
   ['settings', 'Company settings', Building2],
 ]
 const account = [

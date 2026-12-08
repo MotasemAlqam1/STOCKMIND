@@ -96,6 +96,37 @@ class WarehouseAccessService
         $this->authorizeResource($user, $destination);
     }
 
+    public function metadataWarehousesQuery(User $account): Builder
+    {
+        if ($account->role === UserRole::CompanyAdmin) {
+            return Warehouse::query()->where('company_id', $account->company_id);
+        }
+
+        return $this->assignedWarehousesQuery($account);
+    }
+
+    public function canSeeInactiveChildren(User $account): bool
+    {
+        return $account->role === UserRole::CompanyAdmin
+            || ($account->role === UserRole::WarehouseManager
+                && $this->permissions->hasPermission($account, 'company.warehouses.manage'));
+    }
+
+    public function authorizeMetadata(User $user, Warehouse $warehouse, ?WarehouseFloor $floor = null, ?Shelf $shelf = null): void
+    {
+        $account = $this->accounts->current($user);
+        abort_if($account?->company_id === null, 403, 'Tenant access is required.');
+        $companyId = $account->company_id;
+
+        abort_unless($warehouse->company_id === $companyId, 404);
+        abort_if($floor && ($floor->company_id !== $companyId || $floor->warehouse_id !== $warehouse->id), 404);
+        abort_if($shelf && (!$floor || $shelf->company_id !== $companyId || $shelf->warehouse_floor_id !== $floor->id), 404);
+
+        $inactiveChild = ($floor && !$floor->is_active) || ($shelf && !$shelf->is_active);
+        abort_unless($this->metadataWarehousesQuery($account)->whereKey($warehouse->id)->exists()
+            && (!$inactiveChild || $this->canSeeInactiveChildren($account)), 403, 'Warehouse access is denied.');
+    }
+
     private function assignedWarehousesQuery(User $account): Builder
     {
         $query = Warehouse::query()->where('company_id', $account->company_id)->where('is_active', true);

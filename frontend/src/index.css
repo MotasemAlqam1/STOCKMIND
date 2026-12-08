@@ -373,3 +373,37 @@ tbody tr:last-child td { border-bottom: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+.operation-form { max-inline-size: 820px; min-width: 0; }
+.operation-fieldset { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.operation-form-card > .form-grid { padding: 16px; }
+.operation-field-wide { grid-column: 1 / -1; }
+.operation-editor-page .operation-capacity { max-inline-size: 820px; }
+.operation-capacity progress { appearance: none; overflow: hidden; border: 0; border-radius: 9px; background: var(--border); }
+.operation-capacity progress::-webkit-progress-bar { background: var(--border); }
+.operation-capacity progress::-webkit-progress-value { background: var(--primary); }
+.operation-capacity progress::-moz-progress-bar { background: var(--primary); }
+.operation-capacity .resource-error, .operation-inset { margin: 12px 16px; }
+.operation-picker, .operation-picker .field { min-inline-size: 0; }
+.operation-picker .field > button { inline-size: 100%; justify-content: flex-start; white-space: normal; text-align: start; }
+.operation-picker-results { padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); }
+.operation-search-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.operation-search-row > .field { flex: 1 1 130px; }
+.operation-choices { list-style: none; padding: 0; margin: 0; max-block-size: 208px; overflow: auto; }
+.operation-choices .button { display: flex; flex-wrap: wrap; inline-size: 100%; justify-content: flex-start; text-align: start; white-space: normal; }
+.operation-choices .button[aria-pressed="true"] { background: var(--primary-soft); }
+.operation-identifier { unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+.operation-part-sku { display: none; }
+.details-grid .operation-identifier, .operation-choices bdi, .operation-picker bdi { overflow-wrap: anywhere; }
+button.operation-inline { padding: 0; border: 0; background: transparent; text-align: start; cursor: pointer; }
+.dialog-body > .details-grid { padding: 0; }
+
+@media (max-width: 760px) {
+  .operation-parts-list :is(th, td):nth-child(2) { display: none; }
+  .operation-part-name { display: grid; gap: 3px; inline-size: min(62vw, 246px); white-space: normal; overflow-wrap: anywhere; }
+  .operation-part-sku { display: block; color: var(--muted); }
+}
+@media (max-width: 430px) {
+  .operation-form-card > .form-grid { padding: 13px; }
+  .operation-capacity .details-grid { gap: 8px; }
+}

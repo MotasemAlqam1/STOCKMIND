@@ -17,6 +17,7 @@ class CompanyQuery extends FormRequest
         }
         $search = ['string', 'max:100'];
         $flag = [Rule::in(['0', '1'])];
+        $locationFilters = ['search' => ['sometimes', 'required', 'string', 'min:2', 'max:100'], 'is_active' => $flag];
 
         [$filters, $sorts] = match ($this->route()->getName()) {
             'company.employees.index' => [
@@ -24,6 +25,22 @@ class CompanyQuery extends FormRequest
                 ['id', 'name', 'email', 'created_at', 'is_active'],
             ],
             'company.warehouses.options' => [['search' => $search], ['name', 'id']],
+            'company.operations.warehouses.index' => [$locationFilters, ['id', 'name', 'code', 'created_at', 'is_active']],
+            'company.operations.floors.index' => [
+                [...$locationFilters, 'floor_number' => ['integer', 'between:-32768,32767']],
+                ['id', 'floor_number', 'name', 'created_at', 'is_active'],
+            ],
+            'company.operations.shelves.index' => [$locationFilters, ['id', 'code', 'created_at', 'is_active']],
+            'company.operations.categories.index' => [$locationFilters, ['id', 'name', 'created_at', 'is_active']],
+            'company.operations.parts.index' => [
+                [...$locationFilters, 'category_id' => ['integer', 'min:1'],
+                    'sku' => ['string', 'max:100'], 'barcode' => ['string', 'max:100'], 'oem_number' => ['string', 'max:100']],
+                ['id', 'name', 'sku', 'manufacturer', 'created_at', 'is_active'],
+            ],
+            'company.operations.suppliers.index' => [$locationFilters, ['id', 'name', 'code', 'created_at', 'is_active']],
+            'company.operations.supplier-parts.index', 'company.operations.supplier-parts.suppliers' => [
+                $locationFilters, ['id', 'unit_cost', 'lead_time_days', 'minimum_order_quantity', 'created_at', 'is_active'],
+            ],
             'company.subscriptions.index' => [
                 [...$dates, 'status' => [Rule::enum(SubscriptionStatus::class)], 'billing_cycle' => [Rule::enum(BillingCycle::class)]],
                 ['id', 'created_at', 'expires_at', 'status'],

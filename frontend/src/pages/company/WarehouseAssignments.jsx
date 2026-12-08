@@ -27,7 +27,7 @@ function AssignmentForm({ data, saved }) {
   }
 
   return <div className="stack card-form">
-    <p className="muted">{t('Assign existing warehouses. Warehouse management will be available in a later milestone.')}</p>
+    <p className="muted">{t('Select active warehouses to assign. Existing inactive assignments can be kept or removed.')}</p>
     <h3 className="company-section-title">{t('Selected warehouses')}</h3>
     {selected.size ? <ul className="company-warehouse-list">
       {[...selected.values()].map((warehouse, index) => <li key={warehouse.id}>

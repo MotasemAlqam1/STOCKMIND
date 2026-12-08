@@ -21,11 +21,11 @@ export function IconButton({ title, children, ...props }) {
   return <button type="button" className="icon-button" aria-label={title} title={title} {...props}>{children}</button>
 }
 
-export function PageHeader({ title, description, actions, back }) {
+export function PageHeader({ title, description, actions, back, backLabel = 'Back to list' }) {
   const { t } = useLocale()
   return <header className="page-heading">
-    <div>{back && <Link className="back-link" to={back}><ArrowLeft size={15} className="directional" />{t('Back to list')}</Link>}
-      <h1>{t(title)}</h1>{description && <p>{t(description)}</p>}
+    <div>{back && <Link className="back-link" to={back}><ArrowLeft size={15} className="directional" />{t(backLabel)}</Link>}
+      <h1>{typeof title === 'string' ? t(title) : title}</h1>{description && <p>{t(description)}</p>}
     </div>
     {actions && <div className="page-actions">{actions}</div>}
   </header>

@@ -10,7 +10,7 @@ use Illuminate\Database\Query\Expression;
 
 class EmployeeCapacity
 {
-    public function __construct(private readonly CompanyAccess $access) {}
+    public function __construct(private readonly CompanyAccess $access, private readonly SubscriptionCapacity $capacity) {}
 
     public static function employees(Builder $query): Builder
     {
@@ -31,17 +31,7 @@ class EmployeeCapacity
 
     public static function limit(array $snapshot, string $key): array
     {
-        if (array_key_exists($key, $snapshot)) {
-            $value = $snapshot[$key];
-            if ($value === null) {
-                return ['unlimited', null];
-            }
-            if (is_int($value) && $value >= 1 && $value <= 4294967295) {
-                return ['finite', $value];
-            }
-        }
-
-        return ['unknown', null];
+        return SubscriptionCapacity::limit($snapshot, $key);
     }
 
     // Call inside the transaction after taking the company row lock.
@@ -55,14 +45,8 @@ class EmployeeCapacity
             $this->deny('subscription_inactive', 'A valid active subscription is required.', $platform);
         }
 
-        [$state, $limit] = self::limit($subscription->plan_snapshot, 'employee_limit');
-        if ($state === 'unknown') {
-            throw new Conflict('employee_limit_unavailable', 'The purchased employee limit requires review.');
-        }
-        if ($state === 'finite' && self::employees(User::query()->where('company_id', $company->id))->where('is_active', true)
-            ->orderBy('id')->lockForUpdate()->get(['id'])->count() >= $limit) {
-            throw new Conflict('employee_limit_reached', 'The purchased employee limit has been reached.');
-        }
+        $active = self::employees(User::query()->where('company_id', $company->id))->where('is_active', true);
+        $this->capacity->requireSeat($subscription, 'employee', $active);
     }
 
     private function deny(string $code, string $message, bool $platform): never

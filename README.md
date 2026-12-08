@@ -4,9 +4,7 @@
 
 STOCKMIND is a multi-tenant B2B SaaS graduation project designed to help auto parts companies manage warehouses, inventory, suppliers, purchasing operations, and stock replenishment.
 
-The system combines traditional warehouse management with data-driven inventory intelligence and an AI-powered assistant.
-
-Milestone 02 adds the Company Admin workspace alongside the existing Super Admin workspace. Company Admins can manage tenant employees, permission overrides, and warehouse assignments, and view purchased plan usage and billing history. Both workspaces support English LTR, Arabic RTL, light and dark themes.
+The Super Admin and Company Admin workspaces provide platform administration, employee lifecycle and permissions, warehouse assignments, purchased plan usage, and billing history. Milestone 03 adds warehouses, floors, shelves, categories, auto parts, suppliers, and supplier-specific purchasing terms. Both workspaces support English LTR, Arabic RTL, and light and dark themes. Inventory operations and AI-assisted analysis remain on the roadmap.
 
 ## Project Objectives
 
@@ -208,7 +206,7 @@ $env:DB_URL = 'null'
 php artisan test
 ```
 
-Use the [isolated verification procedure](docs/milestone-02-phase-03-verification.md#reproduce-in-an-isolated-environment) for MariaDB and Newman. The [Company Postman walkthrough](docs/company-admin-postman-guide.md) explains the disposable fixtures, cookie jar, CSRF, and explicit mutation opt-in.
+Use the [isolated verification procedure](docs/milestone-02-phase-03-verification.md#reproduce-in-an-isolated-environment) for MariaDB. The [Warehouse and Catalog Postman guide](docs/warehouse-catalog-postman-guide.md) and [Company Postman walkthrough](docs/company-admin-postman-guide.md) explain disposable fixtures, cookies, CSRF, and explicit mutation opt-in.
 
 ### Frontend
 
@@ -228,8 +226,8 @@ npm.cmd run build
 - [x] Company Admin dashboard and tenant account access
 - [x] Employee lifecycle, purchased employee limits, permissions, and warehouse assignments
 - [x] Company settings, billing history, notifications, and personal profile
-- [ ] Warehouse management
-- [ ] Parts and supplier management
+- [x] Warehouse, floor, and shelf management
+- [x] Categories, parts, suppliers, and supplier-part terms
 - [ ] Inventory management
 - [ ] Purchase order management
 - [ ] Shipment receiving
@@ -257,10 +255,15 @@ npm.cmd run build
 - [Company Admin API](docs/company-admin-api.md)
 - [Company Admin Frontend](docs/frontend-company.md)
 - [Company Admin Postman Walkthrough](docs/company-admin-postman-guide.md)
+- [Milestone 03 Final Verification](docs/milestone-03-final-verification.md)
+- [Warehouse API](docs/warehouse-api.md)
+- [Catalog and Supplier API](docs/catalog-supplier-api.md)
+- [Warehouse and Catalog Frontend](docs/frontend-warehouse-catalog.md)
+- [Warehouse and Catalog Postman Guide](docs/warehouse-catalog-postman-guide.md)
 
 ## Project Status
 
-Milestone 02 Company Admin Dashboard is complete. The next planned milestone is Warehouse & Catalog Management.
+Milestone 03 Warehouse & Catalog Management is complete. Its local checkpoint is prepared for owner approval. The next planned milestone is Inventory Management.
 
 ## Graduation Project
 

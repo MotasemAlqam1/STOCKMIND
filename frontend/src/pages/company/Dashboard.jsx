@@ -18,17 +18,17 @@ export default function CompanyDashboard() {
       const counts = [
         ['Active employees', data.employees.active, UserCheck, 'green'],
         ['Inactive employees', data.employees.inactive, UserMinus, 'amber'],
-        ['Warehouses', data.warehouse_count, Building2, 'violet'],
-        ['Parts', data.part_count, Package, ''],
+        ['Active warehouses', data.warehouse_count, Building2, 'violet', '/company/warehouses'],
+        ['Active parts', data.part_count, Package, '', '/company/parts'],
       ]
       const roles = Object.entries(data.employees.by_role).map(([role, count]) => ({
         id: role, label: t(role), ...count,
       }))
       return <>
         <div className="stat-grid">
-          {counts.map(([label, value, Icon, tone]) => <Card key={label} className="stat-card">
+          {counts.map(([label, value, Icon, tone, to]) => <Card key={label} className="stat-card">
             <span className={'stat-icon stat-' + tone}><Icon size={20} aria-hidden="true" /></span>
-            <span className="stat-label">{t(label)}</span><strong>{number(value)}</strong>
+            <span className="stat-label">{to ? <Link to={to} className="inline-link">{t(label)}</Link> : t(label)}</span><strong>{number(value)}</strong>
           </Card>)}
         </div>
         <div className="chart-row">

@@ -20,6 +20,17 @@ class EnsureWarehouseAccess
         abort_unless($user, 401, 'Unauthenticated.');
 
         $route = $request->route();
+        if ($parameters === ['metadata']) {
+            $warehouse = $route->parameter('warehouse');
+            $floor = $route->parameter('floor');
+            $shelf = $route->parameter('shelf');
+            abort_unless($warehouse instanceof Warehouse && ($floor === null || $floor instanceof WarehouseFloor)
+                && ($shelf === null || $shelf instanceof Shelf), 404);
+            $this->warehouses->authorizeMetadata($user, $warehouse, $floor, $shelf);
+
+            return $next($request);
+        }
+
         foreach ($route->parameters() as $name => $resource) {
             if ($resource instanceof Warehouse || $resource instanceof WarehouseFloor || $resource instanceof Shelf) {
                 $parameters[] = $name;
