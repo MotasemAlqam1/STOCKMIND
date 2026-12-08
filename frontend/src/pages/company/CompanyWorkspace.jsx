@@ -13,6 +13,7 @@ import { EmployeeForm } from './EmployeeForm'
 import { EmployeeList } from './EmployeeList'
 
 const Dashboard = lazy(() => import('./Dashboard'))
+const InventoryWorkspace = lazy(() => import('./inventory/InventoryWorkspace'))
 const CategoryPage = lazy(() => import('./operations/CategoryPage'))
 const warehousePages = () => import('./operations/WarehousePages')
 const partPages = () => import('./operations/PartPages')
@@ -63,6 +64,7 @@ export default function CompanyWorkspace() {
         <Route path="suppliers/:supplier" element={<OperationsRoute page={SupplierDetails} />} />
         <Route path="suppliers/:supplier/edit" element={<OperationsRoute page={SupplierForm} />} />
         <Route path="settings" element={<CompanySettings />} />
+        <Route path="inventory/*" element={<Suspense fallback={<Loading />}><InventoryWorkspace /></Suspense>} />
       </Route>
       <Route path="subscription" element={<CurrentSubscription />} />
       <Route path="subscriptions" element={<SubscriptionHistory />} />

@@ -80,7 +80,8 @@ export function WarehouseDetails() {
     {!resource.data && <PageHeader title="Warehouse details" back={base} />}
     <ResourceState resource={resource}>{row => <>
       <PageHeader title={<bdi>{row.name}</bdi>} description="Warehouse details" back={base}
-        actions={<><LinkButton to={`${base}/${id}/edit`} variant="secondary">{t('Edit warehouse')}</LinkButton>
+        actions={<><LinkButton to={`/company/inventory?warehouse_id=${id}`} variant="secondary">{t('View stock')}</LinkButton>
+          <LinkButton to={`${base}/${id}/edit`} variant="secondary">{t('Edit warehouse')}</LinkButton>
           <Lifecycle record={row} reason={warehouseReason} run={() => row.is_active ? warehouses.deactivate(id) : warehouses.activate(id)}
             onConflict={refreshUsage} onSaved={() => { setFeedback('Warehouse status updated.'); resource.refresh(); refreshUsage() }} /></>} />
       <Feedback message={feedback} />
@@ -108,6 +109,7 @@ function ShelfManagement({ warehouse, floor }) {
     columns: open => [
       { label: 'Code', render: row => <button type="button" className="inline-link operation-inline" onClick={() => open(row.id)}><Identifier value={row.code} /></button> },
       { label: 'Description', render: row => row.description ?? '—' }, statusColumn,
+      { label: 'Inventory', render: row => <LinkButton to={`/company/inventory?shelf_id=${row.id}`} variant="secondary">{t('View stock')}</LinkButton> },
     ],
     items: row => [['Warehouse', <bdi>{warehouse.name}</bdi>], ['Floor', <bdi>{floor.name}</bdi>],
       ['Code', <Identifier value={row.code} />], ['Description', row.description]],

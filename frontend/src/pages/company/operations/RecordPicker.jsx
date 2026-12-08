@@ -26,7 +26,7 @@ export function RecordPicker({ label, name, loader, get, value, current, onChang
   return <div className="stack compact-gap operation-picker">
     <Field label={label} error={error}>{attributes => <Button {...attributes} name={name} variant="secondary"
       aria-controls={open ? resultsId : undefined} aria-expanded={open} onClick={() => setOpen(state => !state)}>
-      {record ? <bdi>{record.name}</bdi> : value ? <bdi dir="ltr">#{value}</bdi> : t('Choose a record')}
+      {record ? <bdi>{record.name ?? record.code}</bdi> : value ? <bdi dir="ltr">#{value}</bdi> : t('Choose a record')}
     </Button>}</Field>
     {clearable && value && <Button variant="ghost" onClick={() => { setChosen(null); onChange('') }}>{t('Clear selection')}</Button>}
     {open && <div id={resultsId} className="operation-picker-results stack compact-gap">
@@ -38,9 +38,9 @@ export function RecordPicker({ label, name, loader, get, value, current, onChang
       <ResourceState resource={resource} compact>{data => <>
         {data.data.length ? <ul className="operation-choices">{data.data.map(row => <li key={row.id}>
           <Button variant="ghost" aria-pressed={Number(value) === row.id} onClick={() => {
-            setChosen(row); onChange(String(row.id)); setOpen(false)
+            setChosen(row); onChange(String(row.id), row); setOpen(false)
             document.getElementById(resultsId)?.parentElement.querySelector('button[aria-expanded]')?.focus()
-          }}><bdi>{row.name}</bdi>{row.sku && <small><bdi dir="ltr">{row.sku}</bdi></small>}</Button>
+          }}><bdi>{row.name ?? row.code}</bdi>{row.sku && <small><bdi dir="ltr">{row.sku}</bdi></small>}</Button>
         </li>)}</ul> : <p className="muted">{t('No records found')}</p>}
         {data.meta.last_page > 1 && <Pagination page={data.meta.current_page} last={data.meta.last_page} total={data.meta.total}
           onPage={page => setQuery(previous => ({ ...previous, page }))} />}

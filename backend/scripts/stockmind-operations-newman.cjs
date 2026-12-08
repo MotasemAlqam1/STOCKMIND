@@ -13,8 +13,8 @@ const nonce = randomBytes(32).toString('hex');
 const secret = '  ' + randomBytes(20).toString('base64') + '!"\\{}  ';
 const env = { ...companyEnv, CACHE_PREFIX: 'stockmind_operations_' + nonce.slice(0, 12), STOCKMIND_OPERATIONS_PROOF: nonce };
 
-function fixture(command, input) {
-    const run = spawnSync(php, ['scripts/stockmind-operations-test-support.php', command], {
+function fixture(script, command, input) {
+    const run = spawnSync(php, [script, command], {
         cwd: backend, env, input: input ? JSON.stringify(input) : undefined, encoding: 'utf8', windowsHide: true,
     });
     assert.equal(run.status, 0, 'Operations fixture command failed: ' + command);
@@ -58,7 +58,7 @@ async function httpProof(proof) {
     throw new Error('Could not prove the running Laravel HTTP fixture.');
 }
 
-async function runNewman(suite, environment) {
+async function runNewman(suite, environment, requiredEndpoints) {
     const newman = require(process.env.NEWMAN_MODULE || 'newman');
     const collection = JSON.parse(readFileSync(resolve(backend, 'postman', 'STOCKMIND_' + suite + '.postman_collection.json'), 'utf8'));
     const items = collection.item.flatMap(folder => folder.item);
@@ -67,7 +67,6 @@ async function runNewman(suite, environment) {
         const contract = item.request.description?.match(/Contract ([A-Z]+ \/api\/company\/[\w/{}-]+)/)?.[1];
         return contract ? [[item.name, contract]] : [];
     }));
-    const requiredEndpoints = suite === 'Warehouse' ? 18 : 25;
     assert.equal(new Set(contracts.values()).size, requiredEndpoints);
     const started = new Set();
     const completed = new Set();
@@ -113,35 +112,48 @@ async function desktop(suite, environment) {
     }
 }
 
-async function main() {
-    const mode = process.argv[2];
-    assert.ok(mode === 'warehouse' || mode === 'catalog', 'Choose warehouse or catalog.');
-    const suite = mode === 'warehouse' ? 'Warehouse' : 'Catalog';
-    const desktopMode = process.argv.includes('--desktop');
+async function runOperations({ suite, requiredEndpoints, desktopMode = false,
+    script = 'scripts/stockmind-operations-test-support.php',
+    stateInput = () => undefined,
+    verifyState = (before, after) => {
+        assert.deepEqual(after, before, 'Protected inventory, procurement, movement, or assignment data changed.');
+        console.log('Verified unchanged inventory, procurement, history, and assignment fixture rows.');
+    },
+}) {
     await reservePort(18081);
-    const proof = fixture('verify');
+    const proof = fixture(script, 'verify');
     console.log(JSON.stringify({ suite, isolation: proof, url: base }));
-    const fixtures = fixture('seed', { fixture_password: secret });
+    const fixtures = fixture(script, 'seed', { fixture_password: secret });
     let server;
     try {
-        const snapshot = fixture('state');
+        const state = stateInput(fixtures);
+        const snapshot = fixture(script, 'state', state);
         const environment = environmentFor(suite, fixtures, proof, !desktopMode);
         server = spawn(php, ['-S', '127.0.0.1:18081', resolve(backend, 'scripts', 'stockmind-operations-test-router.php')], {
             cwd: resolve(backend, 'public'), env, stdio: 'ignore', windowsHide: true,
         });
         await httpProof(proof);
         if (desktopMode) await desktop(suite, environment);
-        else await runNewman(suite, environment);
-        assert.deepEqual(fixture('state'), snapshot, 'Protected inventory, procurement, movement, or assignment data changed.');
-        console.log('Verified unchanged inventory, procurement, history, and assignment fixture rows.');
+        else await runNewman(suite, environment, requiredEndpoints);
+        verifyState(snapshot, fixture(script, 'state', state), desktopMode, fixtures);
     } finally {
         await stop(server);
-        assert.deepEqual(fixture('cleanup'), { clean: true });
+        assert.deepEqual(fixture(script, 'cleanup'), { clean: true });
         console.log('Verified fixture tables empty and owned operations HTTP server stopped.');
     }
 }
 
-main().catch(error => {
-    console.error(error.message);
-    process.exitCode = 1;
-});
+module.exports = { runOperations };
+
+if (require.main === module) {
+    const mode = process.argv[2];
+    const settings = { warehouse: ['Warehouse', 18], catalog: ['Catalog', 25] };
+    const entry = Object.hasOwn(settings, mode) ? settings[mode] : null;
+    const task = entry
+        ? runOperations({ suite: entry[0], requiredEndpoints: entry[1], desktopMode: process.argv.includes('--desktop') })
+        : Promise.reject(new Error('Choose warehouse or catalog.'));
+    task.catch(error => {
+        console.error(error.message);
+        process.exitCode = 1;
+    });
+}

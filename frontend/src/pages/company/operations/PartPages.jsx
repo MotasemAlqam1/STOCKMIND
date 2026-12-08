@@ -106,7 +106,8 @@ function PartRecord({ row, basePath, showSuppliers, refresh, revision, refreshUs
 
   return <>
     <PageHeader title={<bdi>{row.name}</bdi>} description="Part details" back={base}
-      actions={<><LinkButton to={`${basePath}/edit`} variant="secondary">{t('Edit part')}</LinkButton>
+      actions={<><LinkButton to={`/company/inventory?part_id=${row.id}`} variant="secondary">{t('View stock')}</LinkButton>
+        <LinkButton to={`${basePath}/edit`} variant="secondary">{t('Edit part')}</LinkButton>
         <Lifecycle record={row} reason="Positive stock, open purchase orders, and draft shipments can block deactivation."
           parentBlocked={category.data?.is_active === false} run={() => row.is_active ? parts.deactivate(row.id) : parts.activate(row.id)}
           onConflict={refreshUsage} onSaved={() => { setFeedback('Part status updated.'); refresh(); refreshUsage() }} /></>} />

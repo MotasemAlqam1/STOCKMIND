@@ -1,4 +1,9 @@
 const conflicts = {
+  inventory_insufficient_stock: 'The source location has insufficient stock.',
+  inventory_quantity_limit_exceeded: 'The destination quantity would exceed the stock limit.',
+  inventory_opening_not_allowed: 'Opening stock is unavailable for this part and location.',
+  inventory_part_inactive: 'An active part in an active category is required.',
+  inventory_idempotency_conflict: 'This request key belongs to a different command. Check movement history.',
   company_transition_invalid: 'The company cannot make this status transition.',
   company_inactive: 'An active company is required.',
   subscription_pending_exists: 'The company already has a pending subscription.',

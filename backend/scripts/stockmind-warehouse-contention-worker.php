@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\{Category, Part, Shelf, Supplier, User, Warehouse, WarehouseFloor};
+use App\Services\Company\Inventory\InventoryWriteService;
 use App\Services\Company\Operations\{
     CategoryService, PartService, ShelfService, SupplierPartService, SupplierService, WarehouseFloorService, WarehouseService
 };
@@ -65,7 +66,12 @@ try {
                     ]),
                     'floor.activate', 'floor.deactivate' => app(WarehouseFloorService::class)->setActive($request, $warehouse, $floor, $operation === 'floor.activate'),
                     'shelf.create' => app(ShelfService::class)->create($request, $warehouse, $floor, ['code' => $input['code']]),
-                    'shelf.activate' => app(ShelfService::class)->setActive($request, $warehouse, $floor, $shelf, true),
+                    'shelf.activate', 'shelf.deactivate' => app(ShelfService::class)->setActive($request, $warehouse, $floor, $shelf, $operation === 'shelf.activate'),
+                    'inventory.opening-stock' => app(InventoryWriteService::class)->openingStock($request, $input),
+                    'inventory.receipt' => app(InventoryWriteService::class)->receipt($request, $input),
+                    'inventory.issue' => app(InventoryWriteService::class)->issue($request, $input),
+                    'inventory.transfer' => app(InventoryWriteService::class)->transfer($request, $input),
+                    'inventory.adjust' => app(InventoryWriteService::class)->adjust($request, $input),
                     'category.deactivate' => app(CategoryService::class)->setActive($request, $category, false),
                     'part.create' => app(PartService::class)->create($request, ['category_id' => $category->id, 'name' => 'Disposable race part']),
                     'part.activate', 'part.deactivate' => app(PartService::class)->setActive($request, $part, $operation === 'part.activate'),
@@ -76,7 +82,12 @@ try {
                 };
             });
         }
-        $answer = ['status' => str_ends_with($operation, '.create') ? 201 : 200, 'value' => $result->id];
+        if (str_starts_with($operation, 'inventory.')) {
+            [$movement, $replayed] = $result;
+            $answer = ['status' => $replayed ? 200 : 201, 'value' => $movement->id];
+        } else {
+            $answer = ['status' => str_ends_with($operation, '.create') ? 201 : 200, 'value' => $result->id];
+        }
     } catch (Conflict $error) {
         $answer = ['status' => 409, 'value' => $error->render()->getData(true)['code']];
     } catch (HttpResponseException $error) {

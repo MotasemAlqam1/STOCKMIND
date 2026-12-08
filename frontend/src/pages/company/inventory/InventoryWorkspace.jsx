@@ -1,0 +1,125 @@
+import { Link, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
+import { ListPage } from '../../../components/ListPage'
+import { Card, Details, LinkButton, PageHeader, ResourceState, InputField } from '../../../components/ui'
+import { useAuth, useLocale } from '../../../context/contexts'
+import { useResource } from '../../../hooks/useResource'
+import { balanceFilters, inventory } from '../../../services/inventory'
+import { Identifier } from '../operations/OperationsUI'
+import { base, movementTypes, operations, reasons } from './stockOptions'
+import { StockForm } from './StockForm'
+import { stockStorageKey } from './pendingStock'
+
+const scope = [{ key: 'warehouse_id', label: 'Warehouse ID', type: 'text' },
+  { key: 'shelf_id', label: 'Shelf ID', type: 'text' }, { key: 'part_id', label: 'Part ID', type: 'text' }]
+const filters = [...scope, { key: 'include_zero', label: 'Zero balances', options: [{ value: '1', label: 'Include zero balances' }] }]
+const historyFilters = [...scope, { key: 'movement_type', label: 'Movement type', options: Object.entries(movementTypes).map(([value, label]) => ({ value, label })) },
+  ...[['since', 'From (UTC)'], ['until', 'Before (UTC)']].map(([key, label]) => ({
+    key, render: (value, change) => <InputField label={label} name={key} type="datetime-local" dir="ltr"
+      value={value.slice(0, 16)} onChange={event => change(event.target.value ? event.target.value + ':00Z' : '')} />,
+  }))]
+
+function ShelfLabel({ shelf }) {
+  return shelf ? <bdi>{shelf.warehouse?.name} / {shelf.floor?.name} / {shelf.code}</bdi> : '—'
+}
+
+function PartLabel({ part }) {
+  return <span className="cell-stack"><bdi>{part.name}</bdi><Identifier value={part.sku} /></span>
+}
+
+function InventorySummary() {
+  const { number } = useLocale()
+  const [params] = useSearchParams()
+  const query = new URLSearchParams([...params].filter(([name, value]) => balanceFilters.includes(name) && value))
+  const resource = useResource(inventory.summary, query.toString())
+  return <Card title="Stock summary">
+    <ResourceState resource={resource} compact>{summary => <Details items={[
+      ['Units on hand', number(BigInt(summary.units_on_hand))], ['Balance rows', number(BigInt(summary.balance_count))],
+      ['Positive balances', number(BigInt(summary.positive_balance_count))], ['Distinct parts', number(BigInt(summary.distinct_part_count))],
+    ]} />}</ResourceState>
+  </Card>
+}
+
+function Balances() {
+  const { t, number } = useLocale()
+  return <ListPage title="Inventory" loader={inventory.list} filters={filters} feedback={<InventorySummary />}
+    defaultSort="id" defaultDirection="asc" sorts={[[ 'id', 'ID'], ['quantity', 'Quantity'], ['updated_at', 'Updated at']]}
+    actions={<><LinkButton to={base + '/movements'} variant="secondary">{t('Movement history')}</LinkButton>
+      {Object.entries(operations).map(([key, label]) => <LinkButton key={key} to={base + '/stock/' + key}>{t(label)}</LinkButton>)}</>}
+    columns={[
+      { label: 'Part', render: row => <Link to={base + '/' + row.id} className="inline-link"><PartLabel part={row.part} /></Link> },
+      { label: 'Shelf', render: row => <ShelfLabel shelf={row.shelf} /> },
+      { label: 'Units on hand', render: row => number(row.quantity) },
+    ]} />
+}
+
+function BalanceDetails() {
+  const { id } = useParams()
+  const { t, number, date } = useLocale()
+  const resource = useResource(inventory.get, id)
+  return <div className="stack page-stack">
+    <PageHeader title="Balance details" back={base} />
+    <ResourceState resource={resource}>{row => <Card title="Stock balance">
+      <Details items={[
+        ['Part', <PartLabel part={row.part} />], ['Shelf', <ShelfLabel shelf={row.shelf} />],
+        ['Units on hand', number(row.quantity)], ['Updated at', date(row.updated_at, true)],
+      ]} />
+      <div className="company-card-body"><LinkButton variant="secondary" to={base + '/movements?part_id=' + row.part_id + '&shelf_id=' + row.shelf_id}>{t('Movement history')}</LinkButton></div>
+    </Card>}</ResourceState>
+  </div>
+}
+
+function History() {
+  const { t, number, date } = useLocale()
+  return <ListPage title="Movement history" loader={inventory.movements} filters={historyFilters}
+    defaultSort="occurred_at" sorts={[[ 'occurred_at', 'Occurred at'], ['id', 'ID']]}
+    actions={<LinkButton variant="secondary" to={base}>{t('Inventory')}</LinkButton>}
+    columns={[
+      { label: 'Movement type', render: row => <Link className="inline-link" to={base + '/movements/' + row.id}>{t(movementTypes[row.movement_type])} <Identifier value={'#' + row.id} /></Link> },
+      { label: 'Part', render: row => <PartLabel part={row.part} /> },
+      { label: 'Source shelf', render: row => <ShelfLabel shelf={row.from_shelf} /> },
+      { label: 'Destination shelf', render: row => <ShelfLabel shelf={row.to_shelf} /> },
+      { label: 'Quantity', render: row => number(row.quantity) },
+      { label: 'Occurred at', render: row => date(row.occurred_at, true) },
+    ]} />
+}
+
+function MovementDetails() {
+  const { movement } = useParams()
+  const { state } = useLocation()
+  const { t, number, date } = useLocale()
+  const resource = useResource(inventory.movement, movement)
+  return <div className="stack page-stack">
+    <PageHeader title="Movement details" back={base + '/movements'}
+      actions={<LinkButton to={base} variant="secondary">{t('Inventory')}</LinkButton>} />
+    {state?.saved && <p role="status" className="notice notice-success">{t(state.replay ? 'Confirmed the original stock movement.' : 'Stock movement recorded.')}</p>}
+    <ResourceState resource={resource}>{row => <Card title={movementTypes[row.movement_type]}>
+      <Details items={[
+        ['Movement ID', <Identifier value={row.id} />], ['Part', <PartLabel part={row.part} />],
+        ['Source shelf', <ShelfLabel shelf={row.from_shelf} />], ['Destination shelf', <ShelfLabel shelf={row.to_shelf} />],
+        ['Source before', number(row.source_quantity_before)], ['Source after', number(row.source_quantity_after)],
+        ['Destination before', number(row.destination_quantity_before)], ['Destination after', number(row.destination_quantity_after)],
+        ['Quantity', number(row.quantity)], ['Issue reason', row.issue_reason && t(reasons[row.issue_reason])],
+        ['Notes', row.notes], ['Actor ID', <Identifier value={row.performed_by} />], ['Occurred at', date(row.occurred_at, true)],
+      ]} />
+    </Card>}</ResourceState>
+  </div>
+}
+
+function OperationRoute() {
+  const { operation } = useParams()
+  const { user } = useAuth()
+  const storageKey = stockStorageKey(user, operation)
+  return Object.hasOwn(operations, operation)
+    ? <StockForm key={storageKey ?? operation} operation={operation} storageKey={storageKey} />
+    : <Balances />
+}
+
+export default function InventoryWorkspace() {
+  return <Routes>
+    <Route index element={<Balances />} />
+    <Route path=":id" element={<BalanceDetails />} />
+    <Route path="stock/:operation" element={<OperationRoute />} />
+    <Route path="movements" element={<History />} />
+    <Route path="movements/:movement" element={<MovementDetails />} />
+  </Routes>
+}
