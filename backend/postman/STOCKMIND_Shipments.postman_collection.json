@@ -1,0 +1,2400 @@
+{
+  "info": {
+    "name": "STOCKMIND Shipments",
+    "description": "Disposable MariaDB verification. Public environment starts with writes disabled.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const base = pm.environment.get('base_url');",
+          "const frontend = pm.environment.get('frontend_url');",
+          "const mutation = pm.request.method !== 'GET' && pm.request.method !== 'HEAD';",
+          "const proof = pm.environment.get('proof_nonce');",
+          "const url = pm.request.url.toString();",
+          "if (base !== 'http://127.0.0.1:18081' || frontend !== 'http://localhost:5173' ||",
+          "    !(url.startsWith('{{operations_base}}/') || (typeof base === 'string' && url.startsWith(base + '/'))) ||",
+          "    (mutation && (pm.environment.get('allow_mutations') !== 'true' || !/^[a-f0-9]{64}$/.test(String(proof)) ||",
+          "        pm.collectionVariables.get('verified_nonce') !== proof || !pm.collectionVariables.get('ops_xsrf')))) {",
+          "  pm.request.url.update('http://127.0.0.1:1/stockmind-blocked');",
+          "  pm.execution.setNextRequest(null);",
+          "  if (typeof pm.execution.skipRequest === 'function') pm.execution.skipRequest();",
+          "  throw new Error('Select the verified disposable loopback server, initialize CSRF, and enable local writes.');",
+          "}",
+          "pm.variables.set('operations_base', base);",
+          "pm.request.headers.upsert({key:'Accept', value:'application/json'});",
+          "pm.request.headers.upsert({key:'Origin', value:frontend});",
+          "pm.request.headers.upsert({key:'Referer', value:frontend+'/'});",
+          "if (mutation) pm.request.headers.upsert({key:'X-XSRF-TOKEN', value:pm.collectionVariables.get('ops_xsrf')});"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const header=pm.response.headers.all().find(entry => entry.key.toLowerCase()==='set-cookie' && entry.value.startsWith('XSRF-TOKEN='));",
+          "if (header) pm.collectionVariables.set('ops_xsrf', decodeURIComponent(header.value.slice('XSRF-TOKEN='.length).split(';')[0]));"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Verify isolation and use the API",
+      "item": [
+        {
+          "name": "001 001 Verify disposable Laravel process",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.clear();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const result = pm.response.json();",
+                  "pm.test(\"Response contract\", () => { try { pm.expect(result.nonce).to.eql(pm.environment.get(\"proof_nonce\")); pm.expect(result.nonce).to.match(/^[a-f0-9]{64}$/); pm.expect(result.database).to.eql(pm.environment.get(\"proof_schema\")); pm.expect(result.database).to.match(/^stockmind_phase06_test_[a-f0-9]{12}$/); pm.expect(result.port).to.eql(Number(pm.environment.get(\"proof_port\"))); pm.expect(result.engine).to.include(\"MariaDB\"); pm.expect(result.application).to.eql(\"local\"); pm.expect(result.session_driver).to.eql(\"database\"); pm.expect(result.cache).to.eql(\"database\"); } catch (error) { pm.execution.setNextRequest(null); throw error; } });",
+                  "pm.collectionVariables.set(\"verified_nonce\",result.nonce);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Verify disposable Laravel process. Expected HTTP 200.\nTest-only router read-only engine, cache and session proof",
+            "url": "{{operations_base}}/__stockmind_operations_fixture_verify"
+          }
+        },
+        {
+          "name": "002 Guest shipment list denied",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/shipments",
+            "header": [],
+            "description": "Guest shipment list denied. Expected HTTP 401."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "if (pm.response.code !== 401) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "003 Initialize CSRF for admin",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Initialize CSRF for admin. Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "004 Sign in as admin",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Sign in as admin. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"admin_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "005 Create HTTP-MAIN",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/purchase-orders",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Create HTTP-MAIN. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"order_number\":\"HTTP-MAIN\",\"warehouse_id\":\"{{assigned_warehouse}}\",\"supplier_id\":\"{{procurement_supplier}}\",\"items\":[{\"part_id\":\"{{procurement_part}}\",\"ordered_quantity\":10}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"draft\"); });",
+                  "pm.collectionVariables.set(\"o\",response.data.id);",
+                  "pm.collectionVariables.set(\"o_rev\",response.data.revision);",
+                  "pm.collectionVariables.set(\"o_line\",response.data.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "006 submit o",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/purchase-orders/{{o}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "submit o. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{o_rev}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"pending_approval\"); });",
+                  "pm.collectionVariables.set(\"o_rev\",response.data.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "007 approve o",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/purchase-orders/{{o}}/approve",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "approve o. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{o_rev}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"approved\"); });",
+                  "pm.collectionVariables.set(\"o_rev\",response.data.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "008 mark-ordered o",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/purchase-orders/{{o}}/mark-ordered",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "mark-ordered o. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{o_rev}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"ordered\"); });",
+                  "pm.collectionVariables.set(\"o_rev\",response.data.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "009 Create HTTP-ROLLBACK",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/purchase-orders",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Create HTTP-ROLLBACK. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"order_number\":\"HTTP-ROLLBACK\",\"warehouse_id\":\"{{assigned_warehouse}}\",\"supplier_id\":\"{{procurement_supplier}}\",\"items\":[{\"part_id\":\"{{rollback_part}}\",\"ordered_quantity\":5}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"draft\"); });",
+                  "pm.collectionVariables.set(\"z\",response.data.id);",
+                  "pm.collectionVariables.set(\"z_rev\",response.data.revision);",
+                  "pm.collectionVariables.set(\"z_line\",response.data.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "010 submit z",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/purchase-orders/{{z}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "submit z. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{z_rev}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"pending_approval\"); });",
+                  "pm.collectionVariables.set(\"z_rev\",response.data.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "011 approve z",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/purchase-orders/{{z}}/approve",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "approve z. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{z_rev}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"approved\"); });",
+                  "pm.collectionVariables.set(\"z_rev\",response.data.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "012 mark-ordered z",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/purchase-orders/{{z}}/mark-ordered",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "mark-ordered z. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{z_rev}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"ordered\"); });",
+                  "pm.collectionVariables.set(\"z_rev\",response.data.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "013 Receiving options expose no prices",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/shipments/order-options?purchase_order_id={{o}}",
+            "header": [],
+            "description": "Receiving options expose no prices. Expected HTTP 200.\nContract GET /api/company/shipments/order-options"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data[0].items[0].outstanding_quantity).to.eql(10); pm.expect(response.data[0].items[0]).not.to.have.property(\"unit_cost\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "014 Record shipment HTTP-RECEIPT-A",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/shipments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Record shipment HTTP-RECEIPT-A. Expected HTTP 201.\nContract POST /api/company/shipments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"purchase_order_id\":\"{{o}}\",\"shipment_number\":\"HTTP-RECEIPT-A\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"draft\"); });",
+                  "pm.collectionVariables.set(\"a\",response.data.id);",
+                  "pm.collectionVariables.set(\"a_rev\",response.data.revision);",
+                  "pm.collectionVariables.set(\"a_arrival\",response.data.arrived_at);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "015 Record shipment HTTP-RESERVATION",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/shipments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Record shipment HTTP-RESERVATION. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"purchase_order_id\":\"{{o}}\",\"shipment_number\":\"HTTP-RESERVATION\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"draft\"); });",
+                  "pm.collectionVariables.set(\"b\",response.data.id);",
+                  "pm.collectionVariables.set(\"b_rev\",response.data.revision);",
+                  "pm.collectionVariables.set(\"b_arrival\",response.data.arrived_at);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "016 List draft shipments by order",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/shipments?status=draft&purchase_order_id={{o}}",
+            "header": [],
+            "description": "List draft shipments by order. Expected HTTP 200.\nContract GET /api/company/shipments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.meta.total).to.eql(2); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "017 Confirm a",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}/confirmation",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Confirm a. Expected HTTP 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{a_rev}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "if (pm.response.code !== 409) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.code).to.eql(\"shipment_inspection_required\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "018 Save arrival notes without changing timestamp",
+          "request": {
+            "method": "PATCH",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Save arrival notes without changing timestamp. Expected HTTP 200.\nContract PATCH /api/company/shipments/{shipment}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{a_rev}}\",\"notes\":\"Inspection arrival\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.arrived_at).to.eql(pm.collectionVariables.get(\"a_arrival\")); });",
+                  "pm.collectionVariables.set(\"old_a_rev\",pm.collectionVariables.get(\"a_rev\"));",
+                  "pm.collectionVariables.set(\"a_rev\",response.data.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "019 Stale inspection revision denied",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}/inspection",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Stale inspection revision denied. Expected HTTP 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{old_a_rev}}\",\"items\":[{\"purchase_order_item_id\":\"{{o_line}}\",\"received_quantity\":6,\"rejected_quantity\":2,\"rejection_reason\":\"Damaged\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "if (pm.response.code !== 409) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.code).to.eql(\"procurement_revision_conflict\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "020 Inspect a gross 6 rejected 2",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}/inspection",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Inspect a gross 6 rejected 2. Expected HTTP 200.\nContract PUT /api/company/shipments/{shipment}/inspection",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{a_rev}}\",\"items\":[{\"purchase_order_item_id\":\"{{o_line}}\",\"received_quantity\":6,\"rejected_quantity\":2,\"rejection_reason\":\"Damaged\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.items[0].accepted_quantity).to.eql(4); });",
+                  "pm.collectionVariables.set(\"a_rev\",response.data.revision);",
+                  "pm.collectionVariables.set(\"a_item\",response.data.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "021 Inspect b gross 5 rejected 0",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{b}}/inspection",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Inspect b gross 5 rejected 0. Expected HTTP 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{b_rev}}\",\"items\":[{\"purchase_order_item_id\":\"{{o_line}}\",\"received_quantity\":5,\"rejected_quantity\":0}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "if (pm.response.code !== 409) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.code).to.eql(\"shipment_receiving_limit_exceeded\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "022 Inspect b gross 4 rejected 0",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{b}}/inspection",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Inspect b gross 4 rejected 0. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{b_rev}}\",\"items\":[{\"purchase_order_item_id\":\"{{o_line}}\",\"received_quantity\":4,\"rejected_quantity\":0}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.items[0].accepted_quantity).to.eql(4); });",
+                  "pm.collectionVariables.set(\"b_rev\",response.data.revision);",
+                  "pm.collectionVariables.set(\"b_item\",response.data.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "023 No new arrival while capacity reserved",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/shipments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "No new arrival while capacity reserved. Expected HTTP 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"purchase_order_id\":\"{{o}}\",\"shipment_number\":\"NO-CAPACITY\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "if (pm.response.code !== 409) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.code).to.eql(\"shipment_receiving_limit_exceeded\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "024 Cancel competing draft and release reservation",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/shipments/{{b}}/cancel",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Cancel competing draft and release reservation. Expected HTTP 200.\nContract POST /api/company/shipments/{shipment}/cancel",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{b_rev}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"cancelled\"); pm.expect(response.data.items[0].received_quantity).to.eql(4); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "025 Read shipment a",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}",
+            "header": [],
+            "description": "Read shipment a. Expected HTTP 200.\nContract GET /api/company/shipments/{shipment}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.items[0].received_quantity).to.eql(6); pm.expect(response.data.items[0].accepted_quantity).to.eql(4); pm.expect(response.data.items[0].rejected_quantity).to.eql(2); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "026 Allocate a assigned_shelf=5",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}/allocations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Allocate a assigned_shelf=5. Expected HTTP 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{a_rev}}\",\"allocations\":[{\"shipment_item_id\":\"{{a_item}}\",\"shelf_id\":\"{{assigned_shelf}}\",\"quantity\":5}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "if (pm.response.code !== 409) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.code).to.eql(\"shipment_allocation_mismatch\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "027 Allocate a foreign_shelf=4",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}/allocations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Allocate a foreign_shelf=4. Expected HTTP 404.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{a_rev}}\",\"allocations\":[{\"shipment_item_id\":\"{{a_item}}\",\"shelf_id\":\"{{foreign_shelf}}\",\"quantity\":4}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "if (pm.response.code !== 404) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.code).to.eql(\"resource_not_found\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "028 Allocate a inactive_shelf=4",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}/allocations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Allocate a inactive_shelf=4. Expected HTTP 403.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{a_rev}}\",\"allocations\":[{\"shipment_item_id\":\"{{a_item}}\",\"shelf_id\":\"{{inactive_shelf}}\",\"quantity\":4}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "029 Sign out",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Sign out. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "030 Initialize CSRF for assigned",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Initialize CSRF for assigned. Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "031 Sign in as assigned",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Sign in as assigned. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"assigned_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "032 Allocate a other_shelf=4",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}/allocations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Allocate a other_shelf=4. Expected HTTP 403.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{a_rev}}\",\"allocations\":[{\"shipment_item_id\":\"{{a_item}}\",\"shelf_id\":\"{{other_shelf}}\",\"quantity\":4}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "033 Sign out",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Sign out. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "034 Initialize CSRF for admin",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Initialize CSRF for admin. Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "035 Sign in as admin",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Sign in as admin. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"admin_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "036 Allocate a assigned_shelf=3 other_shelf=1",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}/allocations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Allocate a assigned_shelf=3 other_shelf=1. Expected HTTP 200.\nContract PUT /api/company/shipments/{shipment}/allocations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{a_rev}}\",\"allocations\":[{\"shipment_item_id\":\"{{a_item}}\",\"shelf_id\":\"{{assigned_shelf}}\",\"quantity\":3},{\"shipment_item_id\":\"{{a_item}}\",\"shelf_id\":\"{{other_shelf}}\",\"quantity\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.items[0].allocated_quantity).to.eql(4); });",
+                  "pm.collectionVariables.set(\"a_rev\",response.data.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "037 Sign out",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Sign out. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "038 Initialize CSRF for assigned",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Initialize CSRF for assigned. Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "039 Sign in as assigned",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Sign in as assigned. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"assigned_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "040 Read shipment a",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}",
+            "header": [],
+            "description": "Read shipment a. Expected HTTP 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "if (pm.response.code !== 404) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.code).to.eql(\"resource_not_found\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "041 Multi-warehouse worksheet hidden before pagination",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/shipments?purchase_order_id={{o}}",
+            "header": [],
+            "description": "Multi-warehouse worksheet hidden before pagination. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.meta.total).to.eql(1); pm.expect(response.data[0].shipment_number).to.eql(\"HTTP-RESERVATION\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "042 Sign out",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Sign out. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "043 Initialize CSRF for foreign",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Initialize CSRF for foreign. Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "044 Sign in as foreign",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Sign in as foreign. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"foreign_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "045 Read shipment a",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}",
+            "header": [],
+            "description": "Read shipment a. Expected HTTP 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "if (pm.response.code !== 404) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.code).to.eql(\"resource_not_found\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "046 Sign out",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Sign out. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "047 Initialize CSRF for admin",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Initialize CSRF for admin. Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "048 Sign in as admin",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Sign in as admin. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"admin_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "049 Inventory unchanged before confirmation",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory/summary?part_id={{procurement_part}}",
+            "header": [],
+            "description": "Inventory unchanged before confirmation. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.units_on_hand).to.eql(\"0\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "050 Confirm a",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}/confirmation",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Confirm a. Expected HTTP 200.\nContract PUT /api/company/shipments/{shipment}/confirmation",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{a_rev}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "051 Read shipment a",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}",
+            "header": [],
+            "description": "Read shipment a. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"confirmed\"); pm.expect(response.data.arrived_at).to.eql(pm.collectionVariables.get(\"a_arrival\")); pm.expect(response.data.revision).to.eql(pm.collectionVariables.get(\"a_rev\")); pm.expect(response.data.confirmation.movements.length).to.eql(2); });",
+                  "pm.collectionVariables.set(\"original_receipt\",JSON.stringify(response.data.confirmation));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "052 Confirm a",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}/confirmation",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Confirm a. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{a_rev}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.meta.replayed).to.eql(true); pm.expect(response.data).to.eql(JSON.parse(pm.collectionVariables.get(\"original_receipt\"))); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "053 Different reviewed revision rejected after posting",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{a}}/confirmation",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Different reviewed revision rejected after posting. Expected HTTP 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{old_a_rev}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "if (pm.response.code !== 409) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.code).to.eql(\"shipment_confirmation_conflict\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "054 Inspect order o",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/purchase-orders/{{o}}",
+            "header": [],
+            "description": "Inspect order o. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"partially_received\"); pm.expect(response.data.items[0].accepted_quantity).to.eql(4); pm.expect(response.data.items[0].outstanding_quantity).to.eql(6); pm.expect(response.data.items[0].reserved_quantity).to.eql(\"0\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "055 Opening stock closed on an untouched shelf",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/inventory/opening-stock",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{opening_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Opening stock closed on an untouched shelf. Expected HTTP 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"part_id\":{{procurement_part}},\"shelf_id\":{{unused_shelf}},\"quantity\":1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "if (pm.response.code !== 409) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.code).to.eql(\"inventory_opening_not_allowed\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "056 Record independent manual receipt",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/inventory/receipts",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{manual_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Record independent manual receipt. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"part_id\":{{procurement_part}},\"shelf_id\":{{assigned_shelf}},\"quantity\":2,\"notes\":\"Disposable manual intake\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.destination_quantity_after).to.eql(5); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "057 Inspect order o",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/purchase-orders/{{o}}",
+            "header": [],
+            "description": "Inspect order o. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.items[0].accepted_quantity).to.eql(4); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "058 Record shipment HTTP-REPLACEMENT",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/shipments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Record shipment HTTP-REPLACEMENT. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"purchase_order_id\":\"{{o}}\",\"shipment_number\":\"HTTP-REPLACEMENT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"draft\"); });",
+                  "pm.collectionVariables.set(\"c\",response.data.id);",
+                  "pm.collectionVariables.set(\"c_rev\",response.data.revision);",
+                  "pm.collectionVariables.set(\"c_arrival\",response.data.arrived_at);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "059 Inspect c gross 7 rejected 0",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{c}}/inspection",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Inspect c gross 7 rejected 0. Expected HTTP 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{c_rev}}\",\"items\":[{\"purchase_order_item_id\":\"{{o_line}}\",\"received_quantity\":7,\"rejected_quantity\":0}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "if (pm.response.code !== 409) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.code).to.eql(\"shipment_receiving_limit_exceeded\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "060 Inspect c gross 6 rejected 0",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{c}}/inspection",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Inspect c gross 6 rejected 0. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{c_rev}}\",\"items\":[{\"purchase_order_item_id\":\"{{o_line}}\",\"received_quantity\":6,\"rejected_quantity\":0}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.items[0].accepted_quantity).to.eql(6); });",
+                  "pm.collectionVariables.set(\"c_rev\",response.data.revision);",
+                  "pm.collectionVariables.set(\"c_item\",response.data.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "061 Allocate c assigned_shelf=6",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{c}}/allocations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Allocate c assigned_shelf=6. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{c_rev}}\",\"allocations\":[{\"shipment_item_id\":\"{{c_item}}\",\"shelf_id\":\"{{assigned_shelf}}\",\"quantity\":6}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.items[0].allocated_quantity).to.eql(6); });",
+                  "pm.collectionVariables.set(\"c_rev\",response.data.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "062 Confirm c",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{c}}/confirmation",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Confirm c. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{c_rev}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.meta.replayed).to.eql(false); pm.expect(response.data.movements[0].destination_quantity_after).to.eql(11); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "063 Inspect order o",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/purchase-orders/{{o}}",
+            "header": [],
+            "description": "Inspect order o. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"received\"); pm.expect(response.data.items[0].accepted_quantity).to.eql(10); pm.expect(response.data.items[0].gross_received_quantity).to.eql(\"12\"); pm.expect(response.data.items[0].rejected_quantity).to.eql(\"2\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "064 Committed receipt and manual balances total twelve",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory/summary?part_id={{procurement_part}}",
+            "header": [],
+            "description": "Committed receipt and manual balances total twelve. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.units_on_hand).to.eql(\"12\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "065 Record shipment HTTP-FAILED-POST",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/company/shipments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Record shipment HTTP-FAILED-POST. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"purchase_order_id\":\"{{z}}\",\"shipment_number\":\"HTTP-FAILED-POST\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"draft\"); });",
+                  "pm.collectionVariables.set(\"z1\",response.data.id);",
+                  "pm.collectionVariables.set(\"z1_rev\",response.data.revision);",
+                  "pm.collectionVariables.set(\"z1_arrival\",response.data.arrived_at);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "066 Inspect z1 gross 5 rejected 0",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{z1}}/inspection",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Inspect z1 gross 5 rejected 0. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{z1_rev}}\",\"items\":[{\"purchase_order_item_id\":\"{{z_line}}\",\"received_quantity\":5,\"rejected_quantity\":0}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.items[0].accepted_quantity).to.eql(5); });",
+                  "pm.collectionVariables.set(\"z1_rev\",response.data.revision);",
+                  "pm.collectionVariables.set(\"z1_item\",response.data.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "067 Allocate z1 assigned_shelf=2 other_shelf=3",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{z1}}/allocations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Allocate z1 assigned_shelf=2 other_shelf=3. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{z1_rev}}\",\"allocations\":[{\"shipment_item_id\":\"{{z1_item}}\",\"shelf_id\":\"{{assigned_shelf}}\",\"quantity\":2},{\"shipment_item_id\":\"{{z1_item}}\",\"shelf_id\":\"{{other_shelf}}\",\"quantity\":3}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.items[0].allocated_quantity).to.eql(5); });",
+                  "pm.collectionVariables.set(\"z1_rev\",response.data.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "068 Confirm z1",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/shipments/{{z1}}/confirmation",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Confirm z1. Expected HTTP 500.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\":\"{{z1_rev}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 500\", () => pm.response.to.have.status(500));",
+                  "if (pm.response.code !== 500) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response).to.eql({\"message\":\"Server error.\"}); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "069 Read shipment z1",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/shipments/{{z1}}",
+            "header": [],
+            "description": "Read shipment z1. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"draft\"); pm.expect(response.data.confirmed_at).to.eql(null); pm.expect(response.data.revision).to.eql(pm.collectionVariables.get(\"z1_rev\")); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "070 Inspect order z",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/purchase-orders/{{z}}",
+            "header": [],
+            "description": "Inspect order z. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.status).to.eql(\"ordered\"); pm.expect(response.data.items[0].accepted_quantity).to.eql(0); pm.expect(response.data.items[0].reserved_quantity).to.eql(\"5\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "071 Failed batch left both balances absent",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory/summary?part_id={{rollback_part}}",
+            "header": [],
+            "description": "Failed batch left both balances absent. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.data.units_on_hand).to.eql(\"0\"); pm.expect(response.data.balance_count).to.eql(\"0\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "072 Failed batch left no movement",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory/movements?part_id={{rollback_part}}",
+            "header": [],
+            "description": "Failed batch left no movement. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const response=pm.response.json();",
+                  "pm.test(\"Response contract\", () => { pm.expect(response.meta.total).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "073 Sign out",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Sign out. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
