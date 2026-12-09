@@ -1,10 +1,13 @@
 <?php
 
 use App\Models\{Category, Part, Shelf, Supplier, User, Warehouse, WarehouseFloor};
+use App\Enums\PurchaseOrderStatus;
+use App\Services\Company\EmployeePermissionService;
 use App\Services\Company\Inventory\InventoryWriteService;
 use App\Services\Company\Operations\{
     CategoryService, PartService, ShelfService, SupplierPartService, SupplierService, WarehouseFloorService, WarehouseService
 };
+use App\Services\Company\Procurement\{PurchaseOrderService, ShipmentConfirmationService, ShipmentService};
 use App\Services\Platform\SubscriptionService;
 use App\Services\TenantSessionCredentials;
 use App\Support\Platform\Conflict;
@@ -72,6 +75,18 @@ try {
                     'inventory.issue' => app(InventoryWriteService::class)->issue($request, $input),
                     'inventory.transfer' => app(InventoryWriteService::class)->transfer($request, $input),
                     'inventory.adjust' => app(InventoryWriteService::class)->adjust($request, $input),
+                    'purchase-order.create' => app(PurchaseOrderService::class)->create($request, $input),
+                    'purchase-order.update' => app(PurchaseOrderService::class)->update($request, $input['id'], $input['data']),
+                    'purchase-order.approve', 'purchase-order.cancel' => app(PurchaseOrderService::class)->transition(
+                        $request, $input['id'], $operation === 'purchase-order.approve' ? PurchaseOrderStatus::Approved : PurchaseOrderStatus::Cancelled, $input['data'],
+                    ),
+                    'shipment.inspect' => app(ShipmentService::class)->inspect($request, $input['id'], $input['data']),
+                    'shipment.allocate' => app(ShipmentService::class)->allocate($request, $input['id'], $input['data']),
+                    'shipment.cancel' => app(ShipmentService::class)->cancel($request, $input['id'], $input['data']),
+                    'shipment.confirm' => app(ShipmentConfirmationService::class)->confirm($request, $input['id'], $input['data']['revision']),
+                    'shipment.revoke-confirm' => app(EmployeePermissionService::class)->upsert($request, (string) $input['employee_id'], [
+                        ['permission' => 'company.shipments.confirm', 'effect' => 'revoke'],
+                    ]),
                     'category.deactivate' => app(CategoryService::class)->setActive($request, $category, false),
                     'part.create' => app(PartService::class)->create($request, ['category_id' => $category->id, 'name' => 'Disposable race part']),
                     'part.activate', 'part.deactivate' => app(PartService::class)->setActive($request, $part, $operation === 'part.activate'),
@@ -82,7 +97,12 @@ try {
                 };
             });
         }
-        if (str_starts_with($operation, 'inventory.')) {
+        if ($operation === 'shipment.revoke-confirm') {
+            $answer = ['status' => 200, 'value' => $result['employee_id']];
+        } elseif ($operation === 'shipment.confirm') {
+            [$shipment, $replayed] = $result;
+            $answer = ['status' => 200, 'value' => $shipment->id, 'replayed' => $replayed];
+        } elseif (str_starts_with($operation, 'inventory.')) {
             [$movement, $replayed] = $result;
             $answer = ['status' => $replayed ? 200 : 201, 'value' => $movement->id];
         } else {
