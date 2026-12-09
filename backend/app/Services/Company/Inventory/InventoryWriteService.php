@@ -3,7 +3,7 @@
 namespace App\Services\Company\Inventory;
 
 use App\Enums\{IssueReason, MovementType, UserRole};
-use App\Models\{Company, Inventory, Part, Shelf, StockMovement, User, Warehouse, WarehouseFloor};
+use App\Models\{Company, Part, Shelf, StockMovement, User, Warehouse, WarehouseFloor};
 use App\Services\Company\OperationalWrite;
 use App\Services\Company\Operations\PartService;
 use App\Services\WarehouseAccessService;
@@ -20,6 +20,7 @@ class InventoryWriteService
         private readonly OperationalWrite $writer,
         private readonly WarehouseAccessService $warehouses,
         private readonly PartService $parts,
+        private readonly InventoryBalanceWriter $balances,
     ) {}
 
     /** @return array{StockMovement, bool} The movement and whether it was replayed. */
@@ -107,10 +108,12 @@ class InventoryWriteService
                             throw new Conflict('inventory_part_inactive', 'An active part in an active category is required.');
                         }
 
-                        $movement = (new StockMovement)->forceFill([
-                            ...$this->applyBalances($company, $command), ...$attributes, 'company_id' => $company->id, 'occurred_at' => now(),
-                        ]);
-                        $movement->save();
+                        $balances = $this->balances->lock($command);
+                        if ($command->type === MovementType::OpeningBalance) {
+                            $this->ensureOpeningAllowed($command, $balances[$command->toShelfId] !== null);
+                        }
+                        $movement = $this->balances->post($company, $actor, $command, $balances,
+                            $this->balances->snapshots($command, $balances), now());
 
                         return [$movement->refresh(), false];
                     });
@@ -120,46 +123,6 @@ class InventoryWriteService
                 }
             }
         }
-    }
-
-    private function applyBalances(Company $company, InventoryCommand $command): array
-    {
-        // One part per command. Acquire exact keys in shelf order, including on opposing transfers.
-        $balances = [];
-        foreach ($command->shelfIds() as $id) {
-            $balances[$id] = Inventory::query()->forTenant()->where('part_id', $command->partId)
-                ->where('shelf_id', $id)->lockForUpdate()->first();
-        }
-
-        $source = $command->fromShelfId;
-        $destination = $command->toShelfId;
-        if ($command->type === MovementType::OpeningBalance) {
-            $this->ensureOpeningAllowed($command, $balances[$destination] !== null);
-        }
-
-        $sourceBefore = $source === null ? null : ($balances[$source]?->quantity ?? 0);
-        $destinationBefore = $destination === null ? null : ($balances[$destination]?->quantity ?? 0);
-        $sourceAfter = $sourceBefore === null ? null : $sourceBefore - $command->quantity;
-        $destinationAfter = $destinationBefore === null ? null : $destinationBefore + $command->quantity;
-
-        if ($sourceAfter !== null && $sourceAfter < 0) {
-            throw new Conflict('inventory_insufficient_stock', 'The source location has insufficient stock.');
-        }
-        if ($destinationAfter !== null && $destinationAfter > InventoryCommand::MAX_QUANTITY) {
-            throw new Conflict('inventory_quantity_limit_exceeded', 'The destination balance would exceed the stock quantity limit.');
-        }
-
-        foreach ($balances as $id => $balance) {
-            $balance ??= (new Inventory)->forceFill([
-                'company_id' => $company->id, 'part_id' => $command->partId, 'shelf_id' => $id,
-            ]);
-            $balance->forceFill(['quantity' => $id === $source ? $sourceAfter : $destinationAfter])->save();
-        }
-
-        return [
-            'source_quantity_before' => $sourceBefore, 'source_quantity_after' => $sourceAfter,
-            'destination_quantity_before' => $destinationBefore, 'destination_quantity_after' => $destinationAfter,
-        ];
     }
 
     private function ensureOpeningAllowed(InventoryCommand $command, bool $hasBalance): void
