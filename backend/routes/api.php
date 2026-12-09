@@ -10,3 +10,4 @@ require __DIR__.'/stockmind-platform-api.php';
 require __DIR__.'/stockmind-company-api.php';
 require __DIR__.'/stockmind-operations-api.php';
 require __DIR__.'/stockmind-inventory-api.php';
+require __DIR__.'/stockmind-purchasing-api.php';
