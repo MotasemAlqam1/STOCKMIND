@@ -4,7 +4,7 @@
 
 STOCKMIND is a multi-tenant B2B SaaS graduation project designed to help auto parts companies manage warehouses, inventory, suppliers, purchasing operations, and stock replenishment.
 
-The Super Admin and Company Admin workspaces provide platform administration, employee lifecycle and permissions, warehouse assignments, purchased plan usage, and billing history. The Company workspace also manages warehouses, storage locations, parts, suppliers, supplier terms, inventory balances, and stock movements. Both workspaces support English LTR, Arabic RTL, and light and dark themes.
+The Super Admin and Company Admin workspaces provide platform administration, employee lifecycle and permissions, warehouse assignments, purchased plan usage, and billing history. The Company workspace also manages storage locations, parts, suppliers, inventory, purchase orders, and shipment receiving. Both workspaces support English LTR, Arabic RTL, and light and dark themes.
 
 ## Project Objectives
 
@@ -206,7 +206,7 @@ $env:DB_URL = 'null'
 php artisan test
 ```
 
-Use the [isolated verification procedure](docs/milestone-02-phase-03-verification.md#reproduce-in-an-isolated-environment) for MariaDB. The Company, Warehouse and Catalog, and Inventory Postman guides explain disposable fixtures, cookies, CSRF, and explicit mutation opt-in. [Company guide](docs/company-admin-postman-guide.md) · [Warehouse and Catalog guide](docs/warehouse-catalog-postman-guide.md) · [Inventory guide](docs/inventory-postman-guide.md)
+Use the [isolated verification procedure](docs/milestone-02-phase-03-verification.md#reproduce-in-an-isolated-environment) for MariaDB. The Postman guides explain disposable fixtures, cookies, CSRF, and explicit mutation opt-in. [Company guide](docs/company-admin-postman-guide.md) · [Warehouse and Catalog guide](docs/warehouse-catalog-postman-guide.md) · [Inventory guide](docs/inventory-postman-guide.md) · [Procurement guide](docs/procurement-postman-guide.md)
 
 ### Frontend
 
@@ -229,8 +229,8 @@ npm.cmd run build
 - [x] Warehouse, floor, and shelf management
 - [x] Categories, parts, suppliers, and supplier-part terms
 - [x] Inventory management
-- [ ] Purchase order management
-- [ ] Shipment receiving
+- [x] Purchase order management
+- [x] Shipment receiving
 - [x] Stock movement operations
 - [ ] Inventory intelligence
 - [ ] AI assistant and notifications
@@ -264,10 +264,15 @@ npm.cmd run build
 - [Inventory Stock Operations API](docs/inventory-stock-operations-api.md)
 - [Inventory Frontend](docs/frontend-inventory.md)
 - [Milestone 04 Final Verification and Purchasing Handoff](docs/milestone-04-final-verification.md)
+- [Purchase Orders API](docs/purchase-orders-api.md)
+- [Shipments API](docs/shipments-api.md)
+- [Procurement Frontend](docs/frontend-procurement.md)
+- [Procurement Postman Guide](docs/procurement-postman-guide.md)
+- [Milestone 05 Final Verification and Inventory Intelligence Handoff](docs/milestone-05-final-verification.md)
 
 ## Project Status
 
-Milestone 04 Inventory Management adds balances, summaries, opening stock, receipts, issues, transfers, adjustments, and immutable movement history. The checkpoint manifest and Purchasing & Shipments handoff are in the final verification report. [Milestone 04 verification](docs/milestone-04-final-verification.md)
+Milestone 05 adds purchase order management, partial receiving, inspection, shelf allocation and atomic shipment confirmation to the Company workspace. The final report records verification, the remaining checkpoint scope and the Smart Inventory Intelligence handoff. [Milestone 05 verification](docs/milestone-05-final-verification.md)
 
 ## Graduation Project
 
