@@ -3,14 +3,15 @@ import { Button, Field, InputField, Pagination, ResourceState } from '../../../c
 import { useLocale } from '../../../context/contexts'
 import { useResource } from '../../../hooks/useResource'
 
-export function RecordPicker({ label, name, loader, get, value, current, onChange, error, activeOnly = true, clearable = false }) {
+export function RecordPicker({ label, name, loader, get, value, current, onChange, error, activeOnly = true, clearable = false, searchable = true }) {
   const { t } = useLocale()
   const resultsId = useId()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState({ search: '', page: 1 })
   const [chosen, setChosen] = useState(null)
-  const selected = chosen?.id === Number(value) ? chosen : current?.id === Number(value) ? current : null
+  const selected = value && String(chosen?.id) === String(value) ? chosen
+    : value && String(current?.id) === String(value) ? current : null
   const unresolved = useResource(get, value, Boolean(value && !selected && get))
   const record = selected ?? unresolved.data
   const resource = useResource(loader, new URLSearchParams({ page: query.page, per_page: 15,
@@ -30,14 +31,14 @@ export function RecordPicker({ label, name, loader, get, value, current, onChang
     </Button>}</Field>
     {clearable && value && <Button variant="ghost" onClick={() => { setChosen(null); onChange('') }}>{t('Clear selection')}</Button>}
     {open && <div id={resultsId} className="operation-picker-results stack compact-gap">
-      <div className="operation-search-row">
+      {searchable && <div className="operation-search-row">
         <InputField label="Search records" type="search" value={draft} maxLength={100} onChange={event => setDraft(event.target.value)}
           onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); search() } }} />
         <Button variant="secondary" onClick={search} disabled={draft.trim().length === 1}>{t('Search')}</Button>
-      </div>
+      </div>}
       <ResourceState resource={resource} compact>{data => <>
         {data.data.length ? <ul className="operation-choices">{data.data.map(row => <li key={row.id}>
-          <Button variant="ghost" aria-pressed={Number(value) === row.id} onClick={() => {
+          <Button variant="ghost" aria-pressed={String(value) === String(row.id)} onClick={() => {
             setChosen(row); onChange(String(row.id), row); setOpen(false)
             document.getElementById(resultsId)?.parentElement.querySelector('button[aria-expanded]')?.focus()
           }}><bdi>{row.name ?? row.code}</bdi>{row.sku && <small><bdi dir="ltr">{row.sku}</bdi></small>}</Button>

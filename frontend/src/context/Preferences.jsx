@@ -5,11 +5,13 @@ import { arabic } from '../locales/ar'
 import { english } from '../locales/en'
 import { companyArabic, companyEnglish } from '../locales/company'
 import { operationsArabic } from '../locales/operations'
+import { procurementArabic, procurementEnglish } from '../locales/procurement'
 import { dateTime, money } from '../utils/format'
 
 export function Preferences({ children }) {
   const { pathname } = useLocation()
   const companyArea = pathname.startsWith('/company') || ['/account-status', '/change-password'].includes(pathname)
+  const procurementArea = /^\/company\/(purchase-orders|shipments)(\/|$)/.test(pathname)
   const [theme, setTheme] = useState(() => localStorage.getItem('stockmind.theme') === 'dark' ? 'dark' : 'light')
   const [language, setLanguage] = useState(() => localStorage.getItem('stockmind.language') === 'ar' ? 'ar' : 'en')
 
@@ -32,8 +34,9 @@ export function Preferences({ children }) {
   }, [companyArea, language])
 
   const translate = (label, values = {}) => {
-    const operationsLabel = companyArea ? operationsArabic[label] : undefined
-    const text = (language === 'ar' ? companyArabic[label] ?? operationsLabel ?? arabic[label] : companyEnglish[label] ?? english[label]) ?? label
+    const operationsLabel = companyArea ? operationsArabic[label] ?? procurementArabic[label] : undefined
+    const text = (language === 'ar' ? (procurementArea ? procurementArabic[label] : undefined) ?? companyArabic[label] ?? operationsLabel ?? arabic[label]
+      : (procurementArea ? procurementEnglish[label] : undefined) ?? companyEnglish[label] ?? english[label]) ?? label
     return typeof text === 'string' ? text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '') : text
   }
 

@@ -1,0 +1,184 @@
+import { useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { ListPage } from '../../../components/ListPage'
+import { Badge, Button, Card, DataTable, Details, Dialog, Feedback, InputField, LinkButton, PageHeader, ResourceState, Submit, TextareaField } from '../../../components/ui'
+import { useLocale } from '../../../context/contexts'
+import { useAction } from '../../../hooks/useAction'
+import { useResource } from '../../../hooks/useResource'
+import { incomingShipments } from '../../../services/procurement'
+import { RecordPicker } from '../operations/RecordPicker'
+import { MutationDialog, Reference, ReviewError } from './ProcurementUI'
+import { numberFormat, orderBase, queryId, shipmentBase, shipmentStates } from './options'
+
+const options = (query, signal) => incomingShipments.options(query, signal)
+  .then(page => ({ ...page, data: page.data.map(row => ({ ...row, name: row.order_number })) }))
+
+export function ShipmentList() {
+  const { t, date } = useLocale()
+  return <ListPage title="Shipments" className="procurement-table" loader={incomingShipments.list} defaultSort="id" searchMinimum={2}
+    actions={<LinkButton to={shipmentBase + '/new'}>{t('Record arrival')}</LinkButton>}
+    filters={[{ key: 'search' }, { key: 'status', label: 'Status', options: shipmentStates },
+      { key: 'purchase_order_id', label: 'Purchase order ID', type: 'text' },
+      { key: 'shipment_number', label: 'Shipment number', type: 'text', maxLength: 64 }]}
+    sorts={[[ 'id', 'ID' ], ['status', 'Status'], ['arrived_at', 'Arrived at']]}
+    columns={[
+      { label: 'Shipment number', render: row => <Link to={shipmentBase + '/' + row.id}><Reference>{row.shipment_number}</Reference></Link> },
+      { label: 'Order number', render: row => <Link to={orderBase + '/' + row.purchase_order_id}><Reference>{row.order_number}</Reference></Link> },
+      { label: 'Warehouse', render: row => <Reference>{row.warehouse.name}</Reference> },
+      { label: 'Status', render: row => <Badge value={row.status} /> },
+      { label: 'Arrived at', render: row => date(row.arrived_at, true) },
+    ]} />
+}
+
+export function Arrival() {
+  const { t } = useLocale()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const pinned = params.get('purchase_order_id')
+  const validPin = pinned && /^[1-9]\d{0,18}$/.test(pinned) && BigInt(pinned) <= 9223372036854775807n
+  const pinnedResource = useResource(options, queryId('purchase_order_id', pinned), Boolean(validPin))
+  const [chosen, setChosen] = useState(null)
+  const [shipmentNumber, setNumber] = useState('')
+  const [notes, setNotes] = useState('')
+  const [issues, setIssues] = useState({})
+  const action = useAction()
+  const order = chosen ?? pinnedResource.data?.data[0]
+  const error = key => issues[key] ?? action.error?.fields[key]
+  function submit(event) {
+    event.preventDefault()
+    const errors = {
+      ...(!numberFormat.test(shipmentNumber.trim()) && { shipment_number: ['Enter a valid document number.'] }),
+      ...(!order && { purchase_order_id: ['Choose a valid record.'] }),
+    }
+    setIssues(errors)
+    if (Object.keys(errors).length) return
+    void action.run(() => incomingShipments.create({
+      purchase_order_id: String(order.id), shipment_number: shipmentNumber.trim(), notes: notes.trim() || null,
+    }), shipment => navigate(shipmentBase + '/' + shipment.id, { replace: true, state: { feedback: 'Shipment arrival recorded.' } }))
+  }
+  return <div className="stack page-stack">
+    <PageHeader title="Record arrival" back={shipmentBase} />
+    <form className="stack operation-form" onSubmit={submit} noValidate>
+      <Card title="Shipment details"><fieldset className="form-grid procurement-fields procurement-fieldset" disabled={action.busy}>
+        <RecordPicker label="Receivable order" loader={options} activeOnly={false} searchable={false} value={order?.id ?? ''}
+          current={order} error={error('purchase_order_id')} onChange={(_, row) => setChosen(row)} />
+        <InputField label="Shipment number" name="shipment_number" required maxLength={64} dir="ltr" value={shipmentNumber}
+          onChange={e => setNumber(e.target.value)} error={error('shipment_number')} />
+        <div className="operation-field-wide"><TextareaField label="Notes" name="notes" rows={3} maxLength={2000} value={notes}
+          onChange={e => setNotes(e.target.value)} error={error('notes')} /></div>
+        {pinned && !order && !pinnedResource.loading && <p className="muted">{t('Choose an order with available receiving capacity.')}</p>}
+      </fieldset></Card>
+      <ReviewError error={action.error} />
+      {Object.keys(issues).length > 0 && <p role="alert" className="field-error">{t('Check the highlighted fields.')}</p>}
+      <div className="page-actions"><Submit action={action}>Save arrival</Submit></div>
+    </form>
+  </div>
+}
+
+export function ShipmentDetail({ id }) {
+  const resource = useResource(incomingShipments.get, id)
+  const location = useLocation()
+  const [feedback, setFeedback] = useState('')
+  return <div className="stack page-stack">
+    <PageHeader title={resource.data ? <Reference>{resource.data.shipment_number}</Reference> : 'Shipment details'} back={shipmentBase} />
+    <Feedback message={feedback || location.state?.feedback} />
+    <ResourceState resource={resource}>{shipment => <ShipmentSummary shipment={shipment} refresh={resource.refresh} feedback={setFeedback} />}</ResourceState>
+  </div>
+}
+
+function ShipmentSummary({ shipment, refresh, feedback }) {
+  const { t, number, date } = useLocale()
+  const [step, setStep] = useState('')
+  const path = shipmentBase + '/' + shipment.id
+  const draft = shipment.status === 'draft'
+  const ready = shipment.items.length > 0 && shipment.items.every(item => item.accepted_quantity === item.allocated_quantity)
+  function reload() { setStep(''); refresh() }
+  return <>
+    <div className="page-actions">
+      <LinkButton variant="secondary" to={orderBase + '/' + shipment.purchase_order_id}>{t('View purchase order')}</LinkButton>
+      {draft && <>
+        <LinkButton variant="secondary" to={path + '/inspection'}>{t('Inspect shipment')}</LinkButton>
+        {!!shipment.items.length && <LinkButton variant="secondary" to={path + '/allocations'}>{t('Allocate stock')}</LinkButton>}
+        <Button disabled={!ready} onClick={() => setStep('confirm')}>{t('Review confirmation')}</Button>
+        <Button variant="secondary" onClick={() => setStep('notes')}>{t('Edit arrival notes')}</Button>
+        <Button variant="secondary" onClick={() => setStep('cancel')}>{t('Cancel shipment')}</Button>
+      </>}
+    </div>
+    {draft && !ready && <p className="muted">{t('Save inspection and allocate every accepted unit before confirming.')}</p>}
+    <Card title="Shipment details"><Details items={[
+      ['Status', <Badge value={shipment.status} />], ['Order number', <Reference>{shipment.order_number}</Reference>],
+      ['Warehouse', <Reference>{shipment.warehouse.name}</Reference>], ['Arrived at', date(shipment.arrived_at, true)],
+      ['Notes', shipment.notes], ['Confirmed at', date(shipment.confirmed_at, true)],
+    ]} /></Card>
+    <Card title="Shipment items" className="procurement-table"><DataTable rows={shipment.items} columns={[
+      { label: 'Part ID', render: item => <Link to={'/company/inventory?' + queryId('part_id', item.part_id)}><Reference>#{item.part_id}</Reference></Link> },
+      ...[['Gross received', 'received_quantity'], ['Rejected quantity', 'rejected_quantity'], ['Accepted quantity', 'accepted_quantity'],
+        ['Allocated quantity', 'allocated_quantity']].map(([label, key]) => ({ label, render: item => number(item[key]) })),
+      { label: 'Rejection reason', render: item => item.rejection_reason ?? '—' },
+      { label: 'Destinations', render: item => item.allocations.length ? <ul>{item.allocations.map(row => <li key={row.id}>
+        <Reference>{row.shelf.warehouse.name} / {row.shelf.floor.name} / {row.shelf.code}</Reference> · {number(row.quantity)}
+      </li>)}</ul> : '—' },
+    ]} /></Card>
+    {shipment.confirmation && <ConfirmationReceipt receipt={shipment.confirmation} />}
+    {step === 'confirm' && <ConfirmationDialog shipment={shipment} close={() => setStep('')} reload={reload}
+      success={result => { feedback(result.meta.replayed ? 'Original shipment confirmation recovered.' : 'Shipment confirmed.'); reload() }} />}
+    {step === 'notes' && <MutationDialog title="Save arrival notes" field={{ label: 'Notes', name: 'notes' }} initial={shipment.notes ?? ''}
+      execute={notes => incomingShipments.update(shipment.id, { revision: shipment.revision, notes: notes || null })}
+      finish={() => { feedback('Arrival notes saved.'); reload() }} close={() => setStep('')} reload={reload} />}
+    {step === 'cancel' && <MutationDialog title="Cancel shipment" text="Cancel this draft and release its reserved quantities?"
+      execute={() => incomingShipments.cancel(shipment.id, { revision: shipment.revision })}
+      finish={() => { feedback('Shipment cancelled.'); reload() }} close={() => setStep('')} reload={reload} />}
+  </>
+}
+
+function ConfirmationReceipt({ receipt }) {
+  const { number, t } = useLocale()
+  return <Card title="Confirmation receipt" className="procurement-table">
+    {receipt.movements.length ? <DataTable rows={receipt.movements} columns={[
+      { label: 'Movement ID', render: row => <Link to={'/company/inventory/movements/' + row.id}><Reference>#{row.id}</Reference></Link> },
+      { label: 'Shelf ID', render: row => <Reference>#{row.to_shelf_id}</Reference> },
+      { label: 'Quantity', render: row => number(row.quantity) },
+      { label: 'Destination before', render: row => number(row.destination_quantity_before) },
+      { label: 'Destination after', render: row => number(row.destination_quantity_after) },
+    ]} /> : <p className="procurement-fields muted">{t('No stock was posted for this shipment.')}</p>}
+  </Card>
+}
+
+function ConfirmationDialog({ shipment, close, reload, success }) {
+  const { t, number } = useLocale()
+  const [reviewed] = useState(() => ({ id: shipment.id, payload: Object.freeze({ revision: shipment.revision }) }))
+  const [retry, setRetry] = useState(false)
+  const action = useAction()
+  const blocked = [401, 403, 404, 409, 422].includes(action.error?.status)
+  const accepted = shipment.items.reduce((sum, item) => sum + item.accepted_quantity, 0)
+  const howMany = shipment.items.reduce((sum, item) => sum + item.allocations.length, 0)
+  return <Dialog title="Confirm shipment" busy={action.busy} onClose={retry ? reload : close}>
+    <form className="dialog-body stack" onSubmit={event => {
+      event.preventDefault()
+      if (blocked) return
+      void action.run(async () => {
+        try {
+          return await incomingShipments.confirm(reviewed.id, reviewed.payload)
+        } catch (error) {
+          setRetry(true)
+          throw error
+        }
+      }, success)
+    }}>
+      <Details items={[
+        ['Shipment number', <Reference>{shipment.shipment_number}</Reference>], ['Accepted quantity', number(accepted)],
+        ['Allocations', number(howMany)],
+      ]} />
+      {howMany ? <ul>{shipment.items.flatMap(item => item.allocations.map(row => <li key={row.id}>
+        <Reference>#{item.part_id} · {row.shelf.warehouse.name} / {row.shelf.floor.name} / {row.shelf.code}</Reference> · {number(row.quantity)}
+      </li>))}</ul> : null}
+      <p className="muted">{t('Confirming posts the accepted units and locks the worksheet.')}</p>
+      {retry && <p role="status" className="notice">{t('Retry uses the same reviewed revision. Check shipment status if the result is unclear.')}</p>}
+      <ReviewError error={action.error} />
+      <div className="dialog-actions">
+        <Button variant="secondary" onClick={retry ? reload : close} disabled={action.busy}>{t(retry ? 'Check shipment status' : 'Close')}</Button>
+        <Submit action={action} disabled={blocked}>{retry ? 'Retry confirmation' : 'Confirm shipment'}</Submit>
+      </div>
+    </form>
+  </Dialog>
+}

@@ -1,0 +1,11 @@
+.procurement-fields { padding: 16px; min-inline-size: 0; }
+.procurement-fields > * { min-inline-size: 0; }
+.procurement-table .table-scroll { max-inline-size: 100%; }
+.procurement-section-note { padding: 0 16px 14px; overflow-wrap: anywhere; }
+.procurement-fieldset { border: 0; padding: 0; min-inline-size: 0; margin: 0; }
+.procurement-fieldset.procurement-fields { padding: 16px; }
+.procurement-location-row { min-inline-size: 0; }
+.procurement-location-row .button { max-inline-size: 100%; }
+@media (max-width: 620px) {
+  .procurement-fields.form-grid { grid-template-columns: minmax(0, 1fr); }
+}
