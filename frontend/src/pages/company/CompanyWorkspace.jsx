@@ -14,6 +14,7 @@ import { EmployeeList } from './EmployeeList'
 
 const Dashboard = lazy(() => import('./Dashboard'))
 const InventoryWorkspace = lazy(() => import('./inventory/InventoryWorkspace'))
+const IntelligenceWorkspace = lazy(() => import('./intelligence/IntelligenceWorkspace'))
 const ProcurementWorkspace = lazy(() => import('./procurement/ProcurementWorkspace'))
 const CategoryPage = lazy(() => import('./operations/CategoryPage'))
 const warehousePages = () => import('./operations/WarehousePages')
@@ -66,6 +67,7 @@ export default function CompanyWorkspace() {
         <Route path="suppliers/:supplier/edit" element={<OperationsRoute page={SupplierForm} />} />
         <Route path="settings" element={<CompanySettings />} />
         <Route path="inventory/*" element={<Suspense fallback={<Loading />}><InventoryWorkspace /></Suspense>} />
+        <Route path="intelligence" element={<Suspense fallback={<Loading />}><IntelligenceWorkspace /></Suspense>} />
         <Route path="purchase-orders/*" element={<Suspense fallback={<Loading />}><ProcurementWorkspace area="orders" /></Suspense>} />
         <Route path="shipments/*" element={<Suspense fallback={<Loading />}><ProcurementWorkspace area="shipments" /></Suspense>} />
       </Route>
@@ -74,7 +76,7 @@ export default function CompanyWorkspace() {
       <Route path="subscriptions/:id" element={<SubscriptionDetail />} />
       <Route path="payments" element={<CompanyPayments />} />
       <Route path="payments/:id" element={<CompanyPaymentDetail />} />
-      <Route path="notifications" element={<NotificationInbox notifications={notifications}
+      <Route path="notifications" element={<NotificationInbox notifications={notifications} intelligenceAlerts
         description="Review messages addressed to your company account."
         markAllDescription="This marks all notifications in your company account as read." />} />
       <Route path="profile" element={<CompanyProfile />} />

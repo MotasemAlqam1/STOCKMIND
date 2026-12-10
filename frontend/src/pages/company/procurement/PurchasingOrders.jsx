@@ -2,10 +2,11 @@ import { useCallback, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { ListPage } from '../../../components/ListPage'
 import { Badge, Button, Card, DataTable, Details, Feedback, InputField, LinkButton, PageHeader, ResourceState, Submit, TextareaField } from '../../../components/ui'
-import { useLocale } from '../../../context/contexts'
+import { useAuth, useLocale } from '../../../context/contexts'
 import { useAction } from '../../../hooks/useAction'
 import { useResource } from '../../../hooks/useResource'
 import { suppliers, supplierParts } from '../../../services/catalog'
+import { intelligenceId } from '../../../services/intelligence'
 import { purchaseOrders } from '../../../services/procurement'
 import { warehouses } from '../../../services/warehouses'
 import { RecordPicker } from '../operations/RecordPicker'
@@ -93,30 +94,63 @@ function OrderSummary({ order, refresh, feedback }) {
 
 export function OrderEditor({ id }) {
   const { t } = useLocale()
+  const { user, companyStatus } = useAuth()
+  const location = useLocation()
   const resource = useResource(purchaseOrders.get, id, Boolean(id))
-  if (!id) return <OrderForm />
+  const proposal = location.state?.intelligence
+  if (!id) return proposal && user.role === 'company_admin' && companyStatus.data?.operations_allowed
+    && proposal.user === String(user.id) && [proposal.warehouse, proposal.part, proposal.supplier].every(intelligenceId)
+    && validQuantity(proposal.quantity) ? <IntelligenceOrder key={location.key} proposal={proposal} /> : <OrderForm />
   return <ResourceState resource={resource}>{order => order.status === 'draft'
     ? <OrderForm key={order.revision} order={order} reload={resource.refresh} />
     : <div className="stack page-stack"><PageHeader title="Edit purchase order" back={orderBase + '/' + id} />
       <p>{t('Only draft orders can be edited.')}</p></div>}</ResourceState>
 }
 
+async function checkIntelligenceOrder(proposal, signal) {
+  const [warehouse, supplier, term] = await Promise.all([
+    warehouses.get(proposal.warehouse, signal), suppliers.get(proposal.supplier, signal),
+    supplierParts.get(proposal.supplier, proposal.part, signal),
+  ])
+  const usable = warehouse.is_active && supplier.is_active && term.is_procurement_eligible && term.part
+    && term.unit_cost === proposal.cost && term.currency === proposal.currency && term.lead_time_days === proposal.lead
+    && String(term.minimum_order_quantity) === proposal.minimum && validQuantity(proposal.quantity, term.minimum_order_quantity)
+  return { prefill: usable ? { warehouse, supplier, term, proposal } : null }
+}
+
+function IntelligenceOrder({ proposal }) {
+  const { t } = useLocale()
+  const [blank, setBlank] = useState(false)
+  const resource = useResource(checkIntelligenceOrder, proposal, !blank)
+  if (blank || [403, 404].includes(resource.error?.status)) {
+    return <OrderForm notice="The recommendation could not be applied. Select current terms below." />
+  }
+  return <>
+    <ResourceState resource={resource}>{({ prefill }) => <OrderForm prefill={prefill}
+      notice={prefill ? 'Review the suggested quantity and submit manually.' : 'The recommendation could not be applied. Select current terms below.'} />}</ResourceState>
+    {resource.error && <Button variant="secondary" onClick={() => setBlank(true)}>{t('Continue with a blank order')}</Button>}
+  </>
+}
+
 function newLine() {
   return { key: crypto.randomUUID(), part: '', quantity: '', reference: null, cost: null, minimum: null }
 }
 
-function OrderForm({ order, reload }) {
+function OrderForm({ order, reload, prefill, notice }) {
   const { t } = useLocale()
   const navigate = useNavigate()
   const action = useAction()
   const [fields, setFields] = useState(() => ({
-    number: order?.order_number ?? '', warehouse: order?.warehouse_id ?? '', supplier: order?.supplier_id ?? '',
-    warehouseRecord: order?.warehouse, supplierRecord: order?.supplier,
+    number: order?.order_number ?? '', warehouse: order?.warehouse_id ?? prefill?.proposal.warehouse ?? '',
+    supplier: order?.supplier_id ?? prefill?.proposal.supplier ?? '',
+    warehouseRecord: order?.warehouse ?? prefill?.warehouse, supplierRecord: order?.supplier ?? prefill?.supplier,
     delivery: order?.expected_delivery_date ?? '', notes: order?.notes ?? '',
   }))
   const [lines, setLines] = useState(() => order ? order.items.map(item => ({
     key: item.id, part: item.part_id, quantity: String(item.ordered_quantity), reference: item.part, cost: item.unit_cost, minimum: null,
-  })) : [newLine()])
+  })) : prefill ? [{ ...newLine(), part: prefill.proposal.part, quantity: prefill.proposal.quantity,
+    reference: prefill.term.part, cost: prefill.term.unit_cost, currency: prefill.term.currency,
+    minimum: prefill.term.minimum_order_quantity }] : [newLine()])
   const [errors, setErrors] = useState({})
   const loadTerms = useCallback((query, signal) => supplierParts.list(fields.supplier, query, signal).then(page => ({
     ...page, data: page.data.filter(row => row.is_procurement_eligible).map(row => ({
@@ -152,6 +186,7 @@ function OrderForm({ order, reload }) {
   }
   return <div className="stack page-stack">
     <PageHeader title={order ? 'Edit purchase order' : 'New purchase order'} back={order ? orderBase + '/' + order.id : orderBase} />
+    {notice && <p className="notice" role="status">{t(notice)}</p>}
     <form className="stack operation-form" onSubmit={submit} noValidate>
       <fieldset className="stack procurement-fieldset" disabled={action.busy}>
         <Card title="Purchase order details"><div className="form-grid procurement-fields">

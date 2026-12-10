@@ -18,6 +18,8 @@ const conflicts = {
   shipment_allocation_mismatch: 'Allocate exactly the accepted quantity before confirming.',
   shipment_confirmation_conflict: 'The shipment has a different confirmation. Check shipment status.',
   procurement_integrity_conflict: 'The procurement records require review.',
+  replenishment_preference_ineligible: 'Choose an eligible preferred supplier or clear the preference.',
+  intelligence_integrity_conflict: 'The Intelligence records require review.',
   company_transition_invalid: 'The company cannot make this status transition.',
   company_inactive: 'An active company is required.',
   subscription_pending_exists: 'The company already has a pending subscription.',
@@ -72,12 +74,14 @@ export function normalizeError(error) {
       password_change_required: 'Change your temporary password to continue.',
       company_inactive: 'An active company is required.',
       subscription_inactive: 'A valid active subscription is required.',
+      feature_unavailable: 'Your purchased subscription does not include forecasting.',
     }[body?.code] ?? 'You do not have access to this action.',
     404: 'The requested record was not found.',
     409: inactiveLocation ? 'An active warehouse is required.' : conflicts[body?.code] ?? 'The record has changed. Review it before trying again.',
     419: 'The security token expired. Review your session and submit the action again.',
     422: 'Check the highlighted fields.',
     429: 'Too many requests. Try again shortly.',
+    503: body?.code === 'intelligence_query_budget_exceeded' ? 'The analysis timed out. Try a shorter demand window.' : undefined,
   }
   return {
     status, code: body?.code, message: messages[status] ?? (status ? 'The server could not complete the request.' : 'The server could not be reached.'),

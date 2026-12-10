@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth, useLocale } from '../context/contexts'
 import { useAction } from '../hooks/useAction'
 import { useResource } from '../hooks/useResource'
+import { intelligenceAlertType } from '../services/intelligence'
 import { ActionError, Brand, Button, Dialog, Empty, IconButton, ResourceState } from '../components/ui'
 import { PreferencesControls } from '../components/PreferencesControls'
 
@@ -29,7 +30,11 @@ function NotificationPreview({ count, revision, notifications, base }) {
     <div className="dropdown-panel">
       <div className="dropdown-heading"><strong>{t('Notifications')}</strong>{count != null && <span>{t('{count} unread', { count: number(count) })}</span>}</div>
       <ResourceState resource={items} compact>{result => result.data.length
-        ? <ul className="preview-list">{result.data.map(item => <li key={item.id}><strong>{item.title}</strong><p>{item.message}</p><small>{date(item.created_at)}</small></li>)}</ul>
+        ? <ul className="preview-list">{result.data.map(item => {
+          const localized = base === '/company' && item.type === intelligenceAlertType
+          return <li key={item.id}><strong>{localized ? t(item.title) : item.title}</strong>
+            <p>{localized ? t(item.message) : item.message}</p><small>{date(item.created_at)}</small></li>
+        })}</ul>
         : <Empty title="No notifications" />}</ResourceState>
       <Link to={base + '/notifications'} className="dropdown-link" onClick={event => { event.currentTarget.closest('details').open = false }}>{t('View all notifications')}</Link>
     </div>
