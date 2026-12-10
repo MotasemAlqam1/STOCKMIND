@@ -58,6 +58,11 @@ class AppServiceProvider extends ServiceProvider
                 ->by((string) ($request->user()?->id ?? $request->ip())));
         }
 
+        foreach (['intelligence-read' => 30, 'intelligence-write' => 10] as $limiter => $limit) {
+            RateLimiter::for($limiter, fn (Request $request) => Limit::perMinute($limit)
+                ->by($request->user()->company_id.':'.$request->user()->id));
+        }
+
         foreach ([...config('permissions.platform'), ...config('permissions.company')] as $permission) {
             Gate::define($permission, fn (User $user) => app(PermissionService::class)->allowsOperation($user, $permission));
         }
