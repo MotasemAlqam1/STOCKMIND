@@ -232,7 +232,8 @@ npm.cmd run build
 - [x] Purchase order management
 - [x] Shipment receiving
 - [x] Stock movement operations
-- [ ] Inventory intelligence
+- [x] Inventory intelligence and replenishment alerts
+- [ ] Stripe payment integration
 - [ ] AI assistant and notifications
 - [ ] Final testing and deployment
 
@@ -269,10 +270,15 @@ npm.cmd run build
 - [Procurement Frontend](docs/frontend-procurement.md)
 - [Procurement Postman Guide](docs/procurement-postman-guide.md)
 - [Milestone 05 Final Verification and Inventory Intelligence Handoff](docs/milestone-05-final-verification.md)
+- [Demand Analytics API](docs/demand-analytics-api.md)
+- [Forecasting and Recommendations API](docs/inventory-forecasting-api.md)
+- [Intelligence Postman Walkthrough](docs/intelligence-postman-guide.md)
+- [Intelligence Frontend](docs/frontend-intelligence.md)
+- [Milestone 06 Final Verification and Stripe & AI Handoff](docs/milestone-06-final-verification.md)
 
 ## Project Status
 
-Milestone 05 adds purchase order management, partial receiving, inspection, shelf allocation and atomic shipment confirmation to the Company workspace. The final report records verification, the remaining checkpoint scope and the Smart Inventory Intelligence handoff. [Milestone 05 verification](docs/milestone-05-final-verification.md)
+Milestone 06 adds fulfilled-demand analytics, moving-average forecasts, purchase recommendations and replenishment settings to the Company workspace. Forecasting depends on the purchased entitlement. Replenishment alerts require Laravel scheduling and the shared database cache. [Milestone 06 verification and deployment notes](docs/milestone-06-final-verification.md)
 
 ## Graduation Project
 
