@@ -1,0 +1,1933 @@
+{
+  "info": {
+    "name": "STOCKMIND Intelligence",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const base = pm.environment.get('base_url');",
+          "const frontend = pm.environment.get('frontend_url');",
+          "const mutation = pm.request.method !== 'GET' && pm.request.method !== 'HEAD';",
+          "const proof = pm.environment.get('proof_nonce');",
+          "const url = pm.request.url.toString();",
+          "if (base !== 'http://127.0.0.1:18081' || frontend !== 'http://localhost:5173' ||",
+          "    !(url.startsWith('{{operations_base}}/') || (typeof base === 'string' && url.startsWith(base + '/'))) ||",
+          "    (mutation && (pm.environment.get('allow_mutations') !== 'true' || !/^[a-f0-9]{64}$/.test(String(proof)) ||",
+          "        pm.collectionVariables.get('verified_nonce') !== proof || !pm.collectionVariables.get('ops_xsrf')))) {",
+          "  pm.request.url.update('http://127.0.0.1:1/stockmind-blocked');",
+          "  pm.execution.setNextRequest(null);",
+          "  if (typeof pm.execution.skipRequest === 'function') pm.execution.skipRequest();",
+          "  throw new Error('Select the verified disposable loopback server, initialize CSRF, and enable local writes.');",
+          "}",
+          "pm.variables.set('operations_base', base);",
+          "pm.request.headers.upsert({key:'Accept', value:'application/json'});",
+          "pm.request.headers.upsert({key:'Origin', value:frontend});",
+          "pm.request.headers.upsert({key:'Referer', value:frontend+'/'});",
+          "if (mutation) pm.request.headers.upsert({key:'X-XSRF-TOKEN', value:pm.collectionVariables.get('ops_xsrf')});"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const header=pm.response.headers.all().find(entry => entry.key.toLowerCase()==='set-cookie' && entry.value.startsWith('XSRF-TOKEN='));",
+          "if (header) pm.collectionVariables.set('ops_xsrf', decodeURIComponent(header.value.slice('XSRF-TOKEN='.length).split(';')[0]));"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Disposable Intelligence walkthrough",
+      "item": [
+        {
+          "name": "001 Verify disposable Laravel process",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.clear();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "const result = pm.response.json();",
+                  "pm.test(\"Response contract\", () => { try { pm.expect(result.nonce).to.eql(pm.environment.get(\"proof_nonce\")); pm.expect(result.nonce).to.match(/^[a-f0-9]{64}$/); pm.expect(result.database).to.eql(pm.environment.get(\"proof_schema\")); pm.expect(result.database).to.match(/^stockmind_phase06_test_[a-f0-9]{12}$/); pm.expect(result.port).to.eql(Number(pm.environment.get(\"proof_port\"))); pm.expect(result.engine).to.include(\"MariaDB\"); pm.expect(result.application).to.eql(\"local\"); pm.expect(result.session_driver).to.eql(\"database\"); pm.expect(result.cache).to.eql(\"database\"); } catch (error) { pm.execution.setNextRequest(null); throw error; } });",
+                  "pm.collectionVariables.set(\"verified_nonce\",result.nonce);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Verify disposable Laravel process. Expected HTTP 200.\nTest-only router read-only engine, cache and session proof",
+            "url": "{{operations_base}}/__stockmind_operations_fixture_verify"
+          }
+        },
+        {
+          "name": "002 Guest is denied",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/forecast",
+            "header": [],
+            "description": "Expected HTTP 401."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "if (pm.response.code !== 401) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "003 Initialize CSRF for admin",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "004 Sign in as admin",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"admin_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "005 Configured warehouse overview",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/overview?per_page=1",
+            "header": [],
+            "description": "Contract GET /api/company/inventory-intelligence/warehouses/{warehouse}/overview"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(String(d[0].part_id)).to.eql(pm.environment.get(\"own_part\"));pm.expect(result.meta.total).to.eql(2);pm.expect(d[0].units_on_hand).to.eql(\"5\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "006 Demand uses only fulfilled issues and completed UTC days",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/demand",
+            "header": [],
+            "description": "Contract GET /api/company/inventory-intelligence/warehouses/{warehouse}/parts/{part}/demand"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.units).to.eql(\"60\");pm.expect(d.eligible_days).to.eql(30);pm.expect(d.series.length).to.eql(30);pm.expect(d.series[29].quantity).to.eql(\"2\");pm.expect(d.average_daily_demand).to.eql(\"2.000\");pm.expect(d.stock_coverage_days).to.eql(\"2.500\");pm.expect(d.classification).to.eql(\"fast_moving\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "007 Virtual settings are read without a write",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{zero_part}}/settings",
+            "header": [],
+            "description": "Contract GET /api/company/inventory-intelligence/warehouses/{warehouse}/parts/{part}/settings"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.persisted).to.eql(false);pm.expect(d.target_coverage_days).to.eql(30);pm.expect(d.preferred_supplier_id).to.eql(null); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "008 Reject settings outside allowed ranges",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{zero_part}}/settings",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 422.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"minimum_stock\":\"0\",\"safety_stock\":2,\"demand_window_days\":30,\"target_coverage_days\":91,\"dead_stock_days\":90,\"preferred_supplier_id\":null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "if (pm.response.code !== 422) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(result.errors).to.have.keys([\"minimum_stock\",\"target_coverage_days\"]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "009 Reject ineligible same-tenant supplier",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/settings",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"minimum_stock\":0,\"safety_stock\":2,\"demand_window_days\":30,\"target_coverage_days\":20,\"dead_stock_days\":90,\"preferred_supplier_id\":{{unlinked_supplier}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "if (pm.response.code !== 409) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(result.code).to.eql(\"replenishment_preference_ineligible\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "010 Reject foreign supplier in settings",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/settings",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 404.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"minimum_stock\":0,\"safety_stock\":2,\"demand_window_days\":30,\"target_coverage_days\":20,\"dead_stock_days\":90,\"preferred_supplier_id\":{{foreign_supplier}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "if (pm.response.code !== 404) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "011 Persist validated replenishment settings",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{zero_part}}/settings",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Contract PUT /api/company/inventory-intelligence/warehouses/{warehouse}/parts/{part}/settings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"minimum_stock\":0,\"safety_stock\":2,\"demand_window_days\":30,\"target_coverage_days\":20,\"dead_stock_days\":90,\"preferred_supplier_id\":null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.persisted).to.eql(true);pm.expect(d.target_coverage_days).to.eql(20);pm.expect(d.safety_stock).to.eql(2); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "012 Repeat identical settings PUT",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{zero_part}}/settings",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"minimum_stock\":0,\"safety_stock\":2,\"demand_window_days\":30,\"target_coverage_days\":20,\"dead_stock_days\":90,\"preferred_supplier_id\":null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.persisted).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "013 Observed zero includes all eligible days",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{zero_part}}/demand?window_days=7",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.sufficiency).to.eql(\"zero_observed_demand\");pm.expect(d.eligible_days).to.eql(7);pm.expect(d.series[0].quantity).to.eql(\"0\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "014 Chronological forecast and backtest",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/forecast?horizon_days=5",
+            "header": [],
+            "description": "Contract GET /api/company/inventory-intelligence/warehouses/{warehouse}/parts/{part}/forecast"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.average_daily_demand).to.eql(\"2.000\");pm.expect(d.forecast_total).to.eql(\"10.000\");pm.expect(d.evaluation.evaluated_days).to.eql(60);pm.expect(d.evaluation.actual_units).to.eql(\"120\");pm.expect(d.evaluation.mae).to.eql(\"0.000\");pm.expect(d.evaluation.wape).to.eql(\"0.000\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "015 Zero demand has no WAPE denominator",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{zero_part}}/forecast",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.forecast_total).to.eql(\"0.000\");pm.expect(d.evaluation.mae).to.eql(\"0.000\");pm.expect(d.evaluation.wape).to.eql(null);pm.expect(d.evaluation.wape_reason).to.eql(\"zero_actual_total\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "016 New part has insufficient history",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{new_part}}/forecast",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.sufficiency).to.eql(\"insufficient_history\");pm.expect(d.forecast_total).to.eql(null);pm.expect(d.evaluation.mae).to.eql(null); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "017 Explain reorder threshold, inbound, MOQ and cost",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/recommendations",
+            "header": [],
+            "description": "Contract GET /api/company/inventory-intelligence/warehouses/{warehouse}/parts/{part}/recommendations"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.units_on_hand).to.eql(\"5\");pm.expect(d.outstanding_total).to.eql(\"12\");pm.expect(d.outstanding_dated).to.eql(\"6\");pm.expect(d.outstanding_overdue).to.eql(\"6\");pm.expect(d.stock_coverage_days).to.eql(\"2.500\");pm.expect(d.currency).to.eql(\"JOD\");pm.expect(String(d.proposals[0].supplier_id)).to.eql(pm.environment.get(\"supplier_id\"));pm.expect(d.proposals[0].lead_inventory_position).to.eql(\"11\");pm.expect(d.proposals[0].reorder_triggered).to.eql(true);pm.expect(d.proposals[0].reorder_point).to.eql(\"11\");pm.expect(d.proposals[0].target_stock).to.eql(\"31\");pm.expect(d.proposals[0].net_quantity).to.eql(\"20\");pm.expect(d.proposals[0].moq_increment).to.eql(\"5\");pm.expect(d.proposals[0].recommended_quantity).to.eql(\"25\");pm.expect(d.proposals[0].estimated_cost).to.eql(\"486.250\");pm.expect(d).not.to.have.property(\"orders\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "018 Explicit unlinked supplier is unavailable",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/recommendations?supplier_id={{unlinked_supplier}}",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.status).to.eql(\"no_eligible_supplier\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "019 Foreign recommendation supplier is hidden",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/recommendations?supplier_id={{foreign_supplier}}",
+            "header": [],
+            "description": "Expected HTTP 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "if (pm.response.code !== 404) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "020 Foreign part is hidden",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{foreign_part}}/demand",
+            "header": [],
+            "description": "Expected HTTP 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "if (pm.response.code !== 404) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "021 Inactive part is hidden",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{inactive_part}}/settings",
+            "header": [],
+            "description": "Expected HTTP 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "if (pm.response.code !== 404) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "022 Inactive warehouse is forbidden",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{inactive_warehouse}}/overview",
+            "header": [],
+            "description": "Expected HTTP 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "023 Generic active alert is visible to its recipient",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/notifications?type=inventory_intelligence",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.length).to.eql(1);pm.expect(String(d[0].id)).to.eql(pm.environment.get(\"alert_id\"));pm.expect(d[0].data).to.eql([]);pm.expect(d[0].resolved).to.eql(false);pm.expect(d[0]).not.to.have.property(\"deduplication_key\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "024 Mark the active alert read",
+          "request": {
+            "method": "PATCH",
+            "url": "{{operations_base}}/api/company/notifications/{{alert_id}}/read",
+            "header": [],
+            "description": "Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "025 Active alert leaves unread count",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/notifications/unread-count",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.count).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "026 Sign out admin",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "027 Initialize CSRF for officer",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "028 Sign in as officer",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"officer_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "029 Assigned purchasing officer can forecast",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/forecast",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.sufficiency).to.eql(\"sufficient\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "030 Outside warehouse is unauthorized",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{other_warehouse}}/parts/{{own_part}}/forecast",
+            "header": [],
+            "description": "Expected HTTP 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "031 Purchasing officer requires reports permission",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/demand",
+            "header": [],
+            "description": "Expected HTTP 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(result.code).to.eql(\"permission_denied\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "032 Purchasing officer cannot write settings",
+          "request": {
+            "method": "PUT",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/settings",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 403.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"minimum_stock\":0,\"safety_stock\":2,\"demand_window_days\":30,\"target_coverage_days\":20,\"dead_stock_days\":90,\"preferred_supplier_id\":null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(result.code).to.eql(\"permission_denied\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "033 Purchasing officer cannot open Company Admin inbox",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/notifications",
+            "header": [],
+            "description": "Expected HTTP 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "034 Sign out officer",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "035 Initialize CSRF for manager",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "036 Sign in as manager",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"manager_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "037 Assigned manager can read observed demand",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/demand",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.units).to.eql(\"60\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "038 Plan entitlement alone cannot grant forecast permission",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/forecast",
+            "header": [],
+            "description": "Expected HTTP 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(result.code).to.eql(\"permission_denied\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "039 Sign out manager",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "040 Initialize CSRF for revoked",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "041 Sign in as revoked",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"revoked_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "042 Supplier permission revocation protects priced recommendations",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/recommendations",
+            "header": [],
+            "description": "Expected HTTP 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(result.code).to.eql(\"permission_denied\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "043 Sign out revoked",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "044 Initialize CSRF for forced",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "045 Sign in as forced",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"forced_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "046 Temporary password restricts intelligence",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/forecast",
+            "header": [],
+            "description": "Expected HTTP 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(result.code).to.eql(\"password_change_required\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "047 Sign out forced",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "048 Initialize CSRF for foreign",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "049 Sign in as foreign",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"foreign_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "050 Another tenant cannot access warehouse",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/forecast",
+            "header": [],
+            "description": "Expected HTTP 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "if (pm.response.code !== 404) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "051 Another tenant cannot read the alert by ID",
+          "request": {
+            "method": "PATCH",
+            "url": "{{operations_base}}/api/company/notifications/{{alert_id}}/read",
+            "header": [],
+            "description": "Expected HTTP 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "if (pm.response.code !== 404) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "052 Another tenant cannot see the alert in its inbox",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/notifications?type=inventory_intelligence",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.length).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "053 Sign out foreign",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "054 Initialize CSRF for expired",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "055 Sign in as expired",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"expired_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "056 Expired subscription blocks intelligence",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/forecast",
+            "header": [],
+            "description": "Expected HTTP 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(result.code).to.eql(\"subscription_inactive\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "057 Sign out expired",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "058 Initialize CSRF for unentitled",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "059 Sign in as unentitled",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"unentitled_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "060 String true fails strict purchased entitlement",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{unentitled_warehouse}}/parts/{{unentitled_part}}/forecast",
+            "header": [],
+            "description": "Expected HTTP 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(result.code).to.eql(\"feature_unavailable\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "061 Operational subscription permits observed demand without forecasting",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{unentitled_warehouse}}/parts/{{unentitled_part}}/demand",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.sufficiency).to.eql(\"insufficient_history\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "062 Sign out unentitled",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "063 Initialize CSRF for platform",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "064 Sign in as platform",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"platform_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "065 Cancel the active purchased subscription",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/api/platform/subscriptions/{{main_subscription}}/cancel",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.status).to.eql(\"cancelled\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "066 Sign out platform",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "067 Initialize CSRF for admin",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/sanctum/csrf-cookie",
+            "header": [],
+            "description": "Expected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "068 Sign in as admin",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"login_body\", JSON.stringify({email: pm.environment.get(\"admin_email\"), password: pm.environment.get(\"fixture_password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "069 Cancelled subscription blocks further Intelligence use",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/inventory-intelligence/warehouses/{{warehouse_id}}/parts/{{own_part}}/forecast",
+            "header": [],
+            "description": "Expected HTTP 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(result.code).to.eql(\"subscription_inactive\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "070 Entitlement loss hides the old alert",
+          "request": {
+            "method": "GET",
+            "url": "{{operations_base}}/api/company/notifications?type=inventory_intelligence",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+                  "pm.test(\"Response contract\", () => { const result = pm.response.json(); const d = result.data; pm.expect(d.length).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "071 Entitlement loss also hides alert read action",
+          "request": {
+            "method": "PATCH",
+            "url": "{{operations_base}}/api/company/notifications/{{alert_id}}/read",
+            "header": [],
+            "description": "Expected HTTP 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "if (pm.response.code !== 404) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "072 Sign out admin after cancellation",
+          "request": {
+            "method": "POST",
+            "url": "{{operations_base}}/logout",
+            "header": [],
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
