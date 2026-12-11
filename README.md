@@ -4,7 +4,7 @@
 
 STOCKMIND is a multi-tenant B2B SaaS graduation project designed to help auto parts companies manage warehouses, inventory, suppliers, purchasing operations, and stock replenishment.
 
-The Super Admin and Company Admin workspaces provide platform administration, employee lifecycle and permissions, warehouse assignments, purchased plan usage, and billing history. The Company workspace also manages storage locations, parts, suppliers, inventory, purchase orders, and shipment receiving. Both workspaces support English LTR, Arabic RTL, and light and dark themes.
+The Super Admin and Company Admin workspaces provide platform administration, employee lifecycle and permissions, warehouse assignments, purchased plan usage, and billing history. The Company workspace also manages storage locations, parts, suppliers, inventory, purchase orders, and shipment receiving. Company Admins can use Stripe sandbox Checkout and the purchased local AI assistant. Both workspaces support English LTR, Arabic RTL, and light and dark themes.
 
 ## Project Objectives
 
@@ -102,7 +102,7 @@ STOCKMIND/
 - Composer
 - Node.js and NPM compatible with the installed Vite version
 - MySQL or MariaDB
-- Ollama and a Stripe sandbox account are optional for work on the deferred AI and payment integration.
+- An already installed local Ollama model is required for AI inference. A Stripe sandbox account is required for hosted test payments. The core workspaces can run without either service.
 
 ### Fresh Installation
 
@@ -161,8 +161,6 @@ Set `VITE_API_URL=http://localhost:8000` and register the frontend origin with L
 ### Ollama Setup
 
 ```powershell
-ollama pull qwen3.5:4b
-
 ollama list
 ```
 
@@ -177,6 +175,12 @@ Ollama API URL:
 ```text
 http://127.0.0.1:11434
 ```
+
+Set `AI_PROVIDER=ollama`, the loopback Ollama URL and `OLLAMA_MODEL=qwen3.5:4b` in private backend configuration. The AI assistant requires the purchased entitlement and current warehouse and feature permissions. [AI configuration and API](docs/ai-assistant-api.md)
+
+### Stripe Sandbox
+
+Set the sandbox server key, matching account ID, trusted frontend return origin and endpoint-specific webhook signing secret in private backend configuration. Configure signed snapshot delivery to `/api/webhooks/stripe` and set `STRIPE_CHECKOUT_ENABLED=true` only in the approved sandbox environment. Manual billing remains available. [Checkout configuration](docs/stripe-checkout-api.md) · [Webhook setup](docs/stripe-webhooks-api.md)
 
 ## API Health Check
 
@@ -208,6 +212,8 @@ php artisan test
 
 Use the [isolated verification procedure](docs/milestone-02-phase-03-verification.md#reproduce-in-an-isolated-environment) for MariaDB. The Postman guides explain disposable fixtures, cookies, CSRF, and explicit mutation opt-in. [Company guide](docs/company-admin-postman-guide.md) · [Warehouse and Catalog guide](docs/warehouse-catalog-postman-guide.md) · [Inventory guide](docs/inventory-postman-guide.md) · [Procurement guide](docs/procurement-postman-guide.md)
 
+For the two Milestone 07 HTTP collections, use the already-installed Newman module and run `node scripts/stockmind-m07-newman.cjs` from `backend` after verifying the disposable schema. The runner supplies synthetic provider responses and enables fixture writes only in memory. [Milestone 07 verification instructions](docs/milestone-07-final-verification.md)
+
 ### Frontend
 
 ```powershell
@@ -233,8 +239,8 @@ npm.cmd run build
 - [x] Shipment receiving
 - [x] Stock movement operations
 - [x] Inventory intelligence and replenishment alerts
-- [ ] Stripe payment integration
-- [ ] AI assistant and notifications
+- [x] Stripe sandbox Checkout and signed webhook fulfillment
+- [x] Local read-only AI assistant and private conversation history
 - [ ] Final testing and deployment
 
 ## Security
@@ -242,9 +248,9 @@ npm.cmd run build
 - Environment variables are excluded from version control.
 - SPA authentication uses cookies and sessions.
 - CSRF protection is configured.
-- Platform billing records explicitly confirmed manual payments. Company billing is read-only.
+- Platform billing records explicitly confirmed manual payments. Company sandbox Checkout fulfillment requires a signed, corroborated Stripe event.
 - Tenant password changes use the shared session-based endpoint and revoke previous sessions.
-- Ollama runs locally.
+- Ollama runs on loopback. Laravel selects authorized facts and validates structured output.
 - Tenant authorization and data isolation are enforced server-side.
 
 ## Documentation
@@ -275,10 +281,15 @@ npm.cmd run build
 - [Intelligence Postman Walkthrough](docs/intelligence-postman-guide.md)
 - [Intelligence Frontend](docs/frontend-intelligence.md)
 - [Milestone 06 Final Verification and Stripe & AI Handoff](docs/milestone-06-final-verification.md)
+- [Stripe Checkout API](docs/stripe-checkout-api.md)
+- [Stripe Webhook API and Sandbox Evidence](docs/stripe-webhooks-api.md)
+- [AI Assistant API](docs/ai-assistant-api.md)
+- [React Payments and AI Workspace](docs/frontend-payments-ai.md)
+- [Milestone 07 Final Verification and Milestone 08 Handoff](docs/milestone-07-final-verification.md)
 
 ## Project Status
 
-Milestone 06 adds fulfilled-demand analytics, moving-average forecasts, purchase recommendations and replenishment settings to the Company workspace. Forecasting depends on the purchased entitlement. Replenishment alerts require Laravel scheduling and the shared database cache. [Milestone 06 verification and deployment notes](docs/milestone-06-final-verification.md)
+Milestone 07 adds fixed-term Stripe sandbox Checkout, signed payment fulfillment and a local assistant for authorized inventory and procurement questions. Replenishment alerts still require Laravel scheduling and database-backed cache. Production deployment, load testing and security hardening remain in Milestone 08. [Milestone 07 verification and handoff](docs/milestone-07-final-verification.md)
 
 ## Graduation Project
 
