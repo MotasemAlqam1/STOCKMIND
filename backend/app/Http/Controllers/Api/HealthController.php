@@ -24,7 +24,7 @@ class HealthController extends Controller
         } catch (Throwable $exception) {
 
             Log::error('Database health check failed', [
-                'exception' => $exception,
+                'exception_type' => $exception::class,
             ]);
 
             return response()->json([
