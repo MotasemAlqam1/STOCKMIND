@@ -1,0 +1,10 @@
+.platform-shell:not(.rail) .sidebar .side-nav a,
+.mobile-nav .side-nav a {
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.side-nav a > span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}

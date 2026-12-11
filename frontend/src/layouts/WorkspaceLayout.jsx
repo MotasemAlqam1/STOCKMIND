@@ -7,6 +7,7 @@ import { useResource } from '../hooks/useResource'
 import { intelligenceAlertType } from '../services/intelligence'
 import { ActionError, Brand, Button, Dialog, Empty, IconButton, ResourceState } from '../components/ui'
 import { PreferencesControls } from '../components/PreferencesControls'
+import './workspace.css'
 
 function Navigation({ sections, base, label, onNavigate, compact }) {
   const { t } = useLocale()

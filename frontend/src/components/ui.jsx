@@ -51,7 +51,7 @@ export function Badge({ value }) {
 export function Field({ label, error, hint, children }) {
   const id = useId()
   const { t, language } = useLocale()
-  const message = error?.[0]
+  const message = Array.isArray(error) ? error[0] : error
   const descriptionId = id + '-description'
   return <div className="field">
     <label htmlFor={id}>{t(label)}</label>
