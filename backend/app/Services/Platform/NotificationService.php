@@ -33,6 +33,17 @@ class NotificationService
             ));
     }
 
+    public function stripePaymentReview(int $eventId, ?int $paymentId): void
+    {
+        User::query()->whereNull('company_id')->where('role', UserRole::SuperAdmin->value)
+            ->where('is_active', true)->select('id')->eachById(fn (User $user) => $this->send(
+                $user, null, 'payment.stripe_review', 'Stripe payment requires review',
+                'Review the payment event before changing billing or subscription state.',
+                $paymentId === null ? "stripe:event:{$eventId}:review" : "stripe:payment:{$paymentId}:review",
+                ['payment_event_id' => $eventId, 'payment_id' => $paymentId],
+            ));
+    }
+
     public function send(User $user, ?int $companyId, string $type, string $title, string $message, string $event, array $data): void
     {
         $notification = new AppNotification;
