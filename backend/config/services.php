@@ -40,6 +40,9 @@ return [
         'publishable' => env('STRIPE_PUBLISHABLE_KEY'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
         'currency' => env('STRIPE_CURRENCY', 'usd'),
+        'checkout_enabled' => env('STRIPE_CHECKOUT_ENABLED', false),
+        'checkout_origin' => env('STRIPE_CHECKOUT_ORIGIN'),
+        'account_id' => env('STRIPE_ACCOUNT_ID'),
     ],
     
 ];

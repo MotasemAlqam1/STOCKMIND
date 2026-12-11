@@ -85,6 +85,11 @@ class SubscriptionService
                 || ($subscription->status === SubscriptionStatus::Active && $subscription->expires_at?->lte(now()))) {
                 throw new Conflict('subscription_cancellation_invalid', 'The subscription cannot be cancelled.');
             }
+            if ($subscription->status === SubscriptionStatus::Pending && $subscription->payments()
+                ->where('provider', PaymentProvider::Stripe)->whereIn('status', [PaymentStatus::Pending, PaymentStatus::Paid])
+                ->orderBy('id')->lockForUpdate()->first(['id'])) {
+                throw new Conflict('subscription_payment_conflict', 'The Stripe payment attempt requires resolution before cancellation.');
+            }
             $subscription->forceFill(['status' => SubscriptionStatus::Cancelled, 'cancelled_at' => now()])->save();
             $this->notify($company, $subscription, 'cancelled');
 
