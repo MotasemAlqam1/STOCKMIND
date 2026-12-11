@@ -7,6 +7,7 @@ import { companyArabic, companyEnglish } from '../locales/company'
 import { intelligenceArabic, intelligenceEnglish } from '../locales/intelligence'
 import { operationsArabic } from '../locales/operations'
 import { procurementArabic, procurementEnglish } from '../locales/procurement'
+import { paymentsAiArabic } from '../locales/paymentsAi'
 import { dateTime, money } from '../utils/format'
 
 export function Preferences({ children }) {
@@ -37,7 +38,7 @@ export function Preferences({ children }) {
   const translate = (label, values = {}) => {
     const operationsLabel = companyArea ? operationsArabic[label] ?? procurementArabic[label] : undefined
     const text = (language === 'ar' ? (procurementArea ? procurementArabic[label] : undefined)
-      ?? companyArabic[label] ?? (companyArea ? intelligenceArabic[label] : undefined) ?? operationsLabel ?? arabic[label]
+      ?? (companyArea ? paymentsAiArabic[label] : undefined) ?? companyArabic[label] ?? (companyArea ? intelligenceArabic[label] : undefined) ?? operationsLabel ?? arabic[label]
       : (procurementArea ? procurementEnglish[label] : undefined)
       ?? companyEnglish[label] ?? (companyArea ? intelligenceEnglish[label] : undefined) ?? english[label]) ?? label
     return typeof text === 'string' ? text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '') : text

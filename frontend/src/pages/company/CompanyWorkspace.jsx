@@ -15,6 +15,7 @@ import { EmployeeList } from './EmployeeList'
 const Dashboard = lazy(() => import('./Dashboard'))
 const InventoryWorkspace = lazy(() => import('./inventory/InventoryWorkspace'))
 const IntelligenceWorkspace = lazy(() => import('./intelligence/IntelligenceWorkspace'))
+const AssistantWorkspace = lazy(() => import('./assistant/AssistantWorkspace'))
 const ProcurementWorkspace = lazy(() => import('./procurement/ProcurementWorkspace'))
 const CategoryPage = lazy(() => import('./operations/CategoryPage'))
 const warehousePages = () => import('./operations/WarehousePages')
@@ -68,6 +69,7 @@ export default function CompanyWorkspace() {
         <Route path="settings" element={<CompanySettings />} />
         <Route path="inventory/*" element={<Suspense fallback={<Loading />}><InventoryWorkspace /></Suspense>} />
         <Route path="intelligence" element={<Suspense fallback={<Loading />}><IntelligenceWorkspace /></Suspense>} />
+        <Route path="ai/:conversation?" element={<Suspense fallback={<Loading />}><AssistantWorkspace /></Suspense>} />
         <Route path="purchase-orders/*" element={<Suspense fallback={<Loading />}><ProcurementWorkspace area="orders" /></Suspense>} />
         <Route path="shipments/*" element={<Suspense fallback={<Loading />}><ProcurementWorkspace area="shipments" /></Suspense>} />
       </Route>

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useLocale } from '../../context/contexts'
 import { useResource } from '../../hooks/useResource'
@@ -6,6 +7,7 @@ import { billingCycles, paymentStatuses, providers, subscriptionStatuses } from 
 import { ListPage } from '../../components/ListPage'
 import { Badge, Card, Details, Empty, LinkButton, PageHeader, ResourceState } from '../../components/ui'
 import { UsageCards } from './Usage'
+import { SubscriptionCheckout } from './SubscriptionCheckout'
 
 function SubscriptionRecord({ record }) {
   const { t, date, currency, number } = useLocale()
@@ -73,11 +75,23 @@ export function SubscriptionHistory() {
 
 export function SubscriptionDetail() {
   const { id } = useParams()
+  return <SubscriptionDetails key={id} id={id} />
+}
+
+function SubscriptionDetails({ id }) {
   const resource = useResource(subscriptions.get, id)
   return <div className="stack page-stack">
     <PageHeader title="Subscription details" back="/company/subscriptions" />
     <ResourceState resource={resource}>{record => <SubscriptionRecord record={record} />}</ResourceState>
+    <SubscriptionPayment initial={resource.data} refreshSubscription={resource.refresh} />
   </div>
+}
+
+function SubscriptionPayment({ initial, refreshSubscription }) {
+  // The checkout status can refresh the subscription. Keep its component mounted during that read.
+  const [record, setRecord] = useState(initial)
+  if (initial && initial !== record) setRecord(initial)
+  return record && <SubscriptionCheckout record={record} refreshSubscription={refreshSubscription} />
 }
 
 export function CompanyPayments() {
