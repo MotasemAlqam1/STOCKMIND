@@ -69,6 +69,11 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(6)->by('actor:'.$request->user()->id),
             Limit::perMinute(6)->by('company:'.$request->user()->company_id),
         ]);
+        RateLimiter::for('ai-history', fn (Request $request) => Limit::perMinute(30)->by((string) $request->user()->id));
+        RateLimiter::for('ai-messages', fn (Request $request) => [
+            Limit::perMinute(6)->by('actor:'.$request->user()->id),
+            Limit::perMinute(30)->by('company:'.$request->user()->company_id),
+        ]);
 
         foreach ([...config('permissions.platform'), ...config('permissions.company')] as $permission) {
             Gate::define($permission, fn (User $user) => app(PermissionService::class)->allowsOperation($user, $permission));

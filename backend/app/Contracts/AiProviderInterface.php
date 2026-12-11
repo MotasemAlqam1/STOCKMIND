@@ -4,5 +4,5 @@ namespace App\Contracts;
 
 interface AiProviderInterface
 {
-    public function chat(array $messages): string;
+    public function chat(array $messages, ?array $schema = null): string;
 }

@@ -18,12 +18,12 @@ return [
 
         'timeout' => (int) env(
             'OLLAMA_TIMEOUT',
-            120
+            20
         ),
 
         'connect_timeout' => (int) env(
             'OLLAMA_CONNECT_TIMEOUT',
-            5
+            2
         ),
 
         'temperature' => (float) env(
