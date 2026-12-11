@@ -1,0 +1,613 @@
+{
+  "info": {
+    "name": "STOCKMIND Stripe Sandbox Contracts",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const base=pm.environment.get('base_url'), front=pm.environment.get('frontend_url'), nonce=pm.environment.get('proof_nonce');",
+          "const url=pm.variables.replaceIn(pm.request.url.toString());",
+          "const probe=pm.request.method==='GET' && url===base+'/__stockmind_m07_fixture_verify';",
+          "const write=!['GET','HEAD'].includes(pm.request.method);",
+          "if(base!=='http://127.0.0.1:18081' || front!=='http://localhost:5173' || !url.startsWith(base+'/') ||",
+          "    (!probe && (!/^[a-f0-9]{64}$/.test(String(nonce)) || pm.collectionVariables.get('verified_nonce')!==nonce)) ||",
+          "    (write && (pm.environment.get('allow_mutations')!=='true' || !pm.collectionVariables.get('xsrf')))) {",
+          "  pm.request.url.update('http://127.0.0.1:1/stockmind-blocked'); pm.execution.setNextRequest(null);",
+          "  if (typeof pm.execution.skipRequest==='function') pm.execution.skipRequest();",
+          "  throw new Error('Use the verified disposable loopback server and explicitly enable fixture writes.');",
+          "}",
+          "pm.request.headers.upsert({key:'Accept',value:'application/json'});",
+          "pm.request.headers.upsert({key:'Origin',value:front});",
+          "pm.request.headers.upsert({key:'Referer',value:front+'/'});",
+          "if(write) pm.request.headers.upsert({key:'X-XSRF-TOKEN',value:pm.collectionVariables.get('xsrf')});"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const cookie=pm.response.headers.all().find(x=>x.key.toLowerCase()==='set-cookie' && x.value.startsWith('XSRF-TOKEN='));",
+          "if(cookie) pm.collectionVariables.set('xsrf',decodeURIComponent(cookie.value.slice('XSRF-TOKEN='.length).split(';')[0]));"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Disposable Stripe Sandbox Contracts HTTP walkthrough",
+      "item": [
+        {
+          "name": "Verify disposable Laravel process",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/__stockmind_m07_fixture_verify",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.clear();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}",
+                  "const proof=pm.response.json();",
+                  "let valid=false;",
+                  "pm.test('Dedicated MariaDB and shared session/cache proof',()=>{",
+                  "  pm.expect(proof.nonce).to.eql(pm.environment.get('proof_nonce'));",
+                  "  pm.expect(proof.nonce).to.match(/^[a-f0-9]{64}$/);",
+                  "  pm.expect(proof.database).to.eql(pm.environment.get('proof_schema'));",
+                  "  pm.expect(proof.database).to.match(/^stockmind_phase06_test_[a-f0-9]{12}$/);",
+                  "  pm.expect(proof.port).to.eql(Number(pm.environment.get('proof_port')));",
+                  "  pm.expect(proof.engine).to.include('MariaDB');",
+                  "  pm.expect([proof.application,proof.session_driver,proof.cache]).to.deep.equal(['local','database','database']);",
+                  "  valid=true;",
+                  "});",
+                  "if(valid) pm.collectionVariables.set('verified_nonce',proof.nonce); else pm.execution.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Guest cannot check billing",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/company/subscriptions/{{pending_term}}/checkout",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401',()=>pm.response.to.have.status(401));",
+                  "if(pm.response.code!==401){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Initialize CSRF",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/sanctum/csrf-cookie",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204',()=>pm.response.to.have.status(204));",
+                  "if(pm.response.code!==204){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as payer",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{payer_email}}\",\"password\":\"{{fixture_password}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owned pending status",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/company/subscriptions/{{pending_term}}/checkout",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}",
+                  "pm.test(\"data.subscription_status\",()=>pm.expect(pm.response.json().data.subscription_status).to.eql(\"pending\"));",
+                  "pm.test(\"data.amount\",()=>pm.expect(pm.response.json().data.amount).to.eql(\"1.25\"));",
+                  "pm.test(\"data.checkout_state\",()=>pm.expect(pm.response.json().data.checkout_state).to.eql(\"none\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Foreign subscription is hidden",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/company/subscriptions/{{paid_term}}/checkout",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "if(pm.response.code!==404){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Client-supplied price rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/company/subscriptions/{{pending_term}}/checkout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"amount\":\"0.01\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422',()=>pm.response.to.have.status(422));",
+                  "if(pm.response.code!==422){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create sandbox Checkout fixture",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/company/subscriptions/{{pending_term}}/checkout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201',()=>pm.response.to.have.status(201));",
+                  "if(pm.response.code!==201){pm.execution.setNextRequest(null);return;}",
+                  "const row=pm.response.json().data; pm.collectionVariables.set('payment_id',row.payment_id);",
+                  "pm.test('Safe sandbox checkout response',()=>{pm.expect(row.checkout_url).to.match(/^https:\\/\\/checkout\\.stripe\\.com\\/c\\/pay\\/cs_test_OpenFixture[0-9]+$/);pm.expect(row.subscription_id).to.eql(Number(pm.environment.get('pending_term')));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Explicit retry reuses Checkout",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/company/subscriptions/{{pending_term}}/checkout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}",
+                  "pm.test('Same payment ID',()=>pm.expect(pm.response.json().data.payment_id).to.eql(pm.collectionVariables.get('payment_id')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Return flags grant no access",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/company/subscriptions/{{pending_term}}/checkout?checkout=returned&payment_status=paid",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}",
+                  "pm.test(\"data.payment_status\",()=>pm.expect(pm.response.json().data.payment_status).to.eql(\"pending\"));",
+                  "pm.test(\"data.subscription_status\",()=>pm.expect(pm.response.json().data.subscription_status).to.eql(\"pending\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out payer",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/logout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid signature is rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/webhooks/stripe",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Stripe-Signature",
+                "value": "t=1,v1=invalid"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{paid_body}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "if(pm.response.code!==400){pm.execution.setNextRequest(null);return;}",
+                  "pm.test(\"code\",()=>pm.expect(pm.response.json().code).to.eql(\"stripe_signature_invalid\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Signed amount mismatch is quarantined",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/webhooks/stripe",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Stripe-Signature",
+                "value": "{{mismatch_signature}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{mismatch_body}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204',()=>pm.response.to.have.status(204));",
+                  "if(pm.response.code!==204){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Valid payment activates the purchased term",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/webhooks/stripe",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Stripe-Signature",
+                "value": "{{paid_signature}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{paid_body}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204',()=>pm.response.to.have.status(204));",
+                  "if(pm.response.code!==204){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact duplicate delivery is acknowledged",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/webhooks/stripe",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Stripe-Signature",
+                "value": "{{paid_signature}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{paid_body}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204',()=>pm.response.to.have.status(204));",
+                  "if(pm.response.code!==204){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Suspended tenant payment requires review",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/webhooks/stripe",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Stripe-Signature",
+                "value": "{{review_signature}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{review_body}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204',()=>pm.response.to.have.status(204));",
+                  "if(pm.response.code!==204){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as paid",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{paid_email}}\",\"password\":\"{{fixture_password}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verified payment becomes visible",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/company/subscriptions/{{paid_term}}/checkout",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}",
+                  "pm.test(\"data.checkout_state\",()=>pm.expect(pm.response.json().data.checkout_state).to.eql(\"paid\"));",
+                  "pm.test(\"data.amount\",()=>pm.expect(pm.response.json().data.amount).to.eql(\"1.25\"));",
+                  "pm.test(\"data.subscription_status\",()=>pm.expect(pm.response.json().data.subscription_status).to.eql(\"active\"));",
+                  "pm.test(\"data.payment_status\",()=>pm.expect(pm.response.json().data.payment_status).to.eql(\"paid\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Purchased entitlements are preserved",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/company/subscriptions/{{paid_term}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}",
+                  "pm.test(\"data.plan_snapshot.has_ai_chatbot\",()=>pm.expect(pm.response.json().data.plan_snapshot.has_ai_chatbot).to.eql(true));",
+                  "pm.test(\"data.plan_snapshot.has_forecasting\",()=>pm.expect(pm.response.json().data.plan_snapshot.has_forecasting).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out paid",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/logout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

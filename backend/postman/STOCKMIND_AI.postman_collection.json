@@ -1,0 +1,647 @@
+{
+  "info": {
+    "name": "STOCKMIND AI Assistant",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const base=pm.environment.get('base_url'), front=pm.environment.get('frontend_url'), nonce=pm.environment.get('proof_nonce');",
+          "const url=pm.variables.replaceIn(pm.request.url.toString());",
+          "const probe=pm.request.method==='GET' && url===base+'/__stockmind_m07_fixture_verify';",
+          "const write=!['GET','HEAD'].includes(pm.request.method);",
+          "if(base!=='http://127.0.0.1:18081' || front!=='http://localhost:5173' || !url.startsWith(base+'/') ||",
+          "    (!probe && (!/^[a-f0-9]{64}$/.test(String(nonce)) || pm.collectionVariables.get('verified_nonce')!==nonce)) ||",
+          "    (write && (pm.environment.get('allow_mutations')!=='true' || !pm.collectionVariables.get('xsrf')))) {",
+          "  pm.request.url.update('http://127.0.0.1:1/stockmind-blocked'); pm.execution.setNextRequest(null);",
+          "  if (typeof pm.execution.skipRequest==='function') pm.execution.skipRequest();",
+          "  throw new Error('Use the verified disposable loopback server and explicitly enable fixture writes.');",
+          "}",
+          "pm.request.headers.upsert({key:'Accept',value:'application/json'});",
+          "pm.request.headers.upsert({key:'Origin',value:front});",
+          "pm.request.headers.upsert({key:'Referer',value:front+'/'});",
+          "if(write) pm.request.headers.upsert({key:'X-XSRF-TOKEN',value:pm.collectionVariables.get('xsrf')});"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const cookie=pm.response.headers.all().find(x=>x.key.toLowerCase()==='set-cookie' && x.value.startsWith('XSRF-TOKEN='));",
+          "if(cookie) pm.collectionVariables.set('xsrf',decodeURIComponent(cookie.value.slice('XSRF-TOKEN='.length).split(';')[0]));"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Disposable AI Assistant HTTP walkthrough",
+      "item": [
+        {
+          "name": "Verify disposable Laravel process",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/__stockmind_m07_fixture_verify",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.clear();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}",
+                  "const proof=pm.response.json();",
+                  "let valid=false;",
+                  "pm.test('Dedicated MariaDB and shared session/cache proof',()=>{",
+                  "  pm.expect(proof.nonce).to.eql(pm.environment.get('proof_nonce'));",
+                  "  pm.expect(proof.nonce).to.match(/^[a-f0-9]{64}$/);",
+                  "  pm.expect(proof.database).to.eql(pm.environment.get('proof_schema'));",
+                  "  pm.expect(proof.database).to.match(/^stockmind_phase06_test_[a-f0-9]{12}$/);",
+                  "  pm.expect(proof.port).to.eql(Number(pm.environment.get('proof_port')));",
+                  "  pm.expect(proof.engine).to.include('MariaDB');",
+                  "  pm.expect([proof.application,proof.session_driver,proof.cache]).to.deep.equal(['local','database','database']);",
+                  "  valid=true;",
+                  "});",
+                  "if(valid) pm.collectionVariables.set('verified_nonce',proof.nonce); else pm.execution.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Guest cannot read history",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/company/ai/conversations",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401',()=>pm.response.to.have.status(401));",
+                  "if(pm.response.code!==401){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Initialize CSRF",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/sanctum/csrf-cookie",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204',()=>pm.response.to.have.status(204));",
+                  "if(pm.response.code!==204){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as chat",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{chat_email}}\",\"password\":\"{{fixture_password}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owned history starts empty",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/company/ai/conversations",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}",
+                  "pm.test('History empty',()=>pm.expect(pm.response.json().data).to.have.lengthOf(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Foreign warehouse is hidden",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/company/ai/messages",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"intent\":\"stock_on_hand\",\"locale\":\"en\",\"question\":\"How many units?\",\"args\":{\"warehouse_id\":{{foreign_warehouse}},\"part_id\":{{part}}}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "if(pm.response.code!==404){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Forecasting entitlement is enforced",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/company/ai/messages",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"intent\":\"forecast\",\"locale\":\"en\",\"question\":\"Forecast this part.\",\"args\":{\"warehouse_id\":{{warehouse}},\"part_id\":{{part}}}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403',()=>pm.response.to.have.status(403));",
+                  "if(pm.response.code!==403){pm.execution.setNextRequest(null);return;}",
+                  "pm.test(\"code\",()=>pm.expect(pm.response.json().code).to.eql(\"feature_unavailable\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "English answer uses authorized stock",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/company/ai/messages",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"intent\":\"stock_on_hand\",\"locale\":\"en\",\"question\":\"How many are on hand?\",\"args\":{\"warehouse_id\":{{warehouse}},\"part_id\":{{part}}}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201',()=>pm.response.to.have.status(201));",
+                  "if(pm.response.code!==201){pm.execution.setNextRequest(null);return;}",
+                  "const turn=pm.response.json().data; pm.collectionVariables.set('conversation_key',turn.conversation_key);",
+                  "pm.test('Grounded English exact quantity and source',()=>{pm.expect(turn.outcome).to.eql('answered');pm.expect(turn.answer).to.include('17 units');pm.expect(turn.facts[0].value).to.eql('17');pm.expect(turn.references[0].warehouse_id).to.eql(Number(pm.environment.get('warehouse')));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Arabic follow-up stays in the conversation",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/company/ai/messages",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"intent\":\"stock_on_hand\",\"locale\":\"ar\",\"question\":\"كم وحدة متاحة؟\",\"args\":{\"warehouse_id\":{{warehouse}},\"part_id\":{{part}}},\"conversation_key\":\"{{conversation_key}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201',()=>pm.response.to.have.status(201));",
+                  "if(pm.response.code!==201){pm.execution.setNextRequest(null);return;}",
+                  "pm.test(\"data.locale\",()=>pm.expect(pm.response.json().data.locale).to.eql(\"ar\"));",
+                  "pm.test('Grounded Arabic answer and same conversation',()=>{const turn=pm.response.json().data;pm.expect(turn.conversation_key).to.eql(pm.collectionVariables.get('conversation_key'));pm.expect(turn.answer).to.include('17 وحدة');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unsupported model facts fall back safely",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/company/ai/messages",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"intent\":\"stock_on_hand\",\"locale\":\"en\",\"question\":\"Request unsupported facts\",\"args\":{\"warehouse_id\":{{warehouse}},\"part_id\":{{part}}},\"conversation_key\":\"{{conversation_key}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201',()=>pm.response.to.have.status(201));",
+                  "if(pm.response.code!==201){pm.execution.setNextRequest(null);return;}",
+                  "pm.test(\"data.outcome\",()=>pm.expect(pm.response.json().data.outcome).to.eql(\"facts_only\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unavailable provider gives sanitized error",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/company/ai/messages",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"intent\":\"stock_on_hand\",\"locale\":\"en\",\"question\":\"Simulate unavailable provider\",\"args\":{\"warehouse_id\":{{warehouse}},\"part_id\":{{part}}},\"conversation_key\":\"{{conversation_key}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 503',()=>pm.response.to.have.status(503));",
+                  "if(pm.response.code!==503){pm.execution.setNextRequest(null);return;}",
+                  "pm.test(\"code\",()=>pm.expect(pm.response.json().code).to.eql(\"ai_unavailable\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seventh assistant request is rate limited",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/company/ai/messages",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"intent\":\"stock_on_hand\",\"locale\":\"en\",\"question\":\"Simulate unavailable provider\",\"args\":{\"warehouse_id\":{{warehouse}},\"part_id\":{{part}}},\"conversation_key\":\"{{conversation_key}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 429',()=>pm.response.to.have.status(429));",
+                  "pm.test('Retry budget signaled',()=>pm.expect(pm.response.headers.has('Retry-After')).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read owned conversation and failed turn",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/company/ai/conversations/{{conversation_key}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}",
+                  "pm.test('Four owned turns and safe failure',()=>{const turns=pm.response.json().data.turns;pm.expect(turns).to.have.lengthOf(4);pm.expect(turns[0].status).to.eql('failed');pm.expect(turns[0].answer).to.eql(null);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List the recent owned conversation",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/company/ai/conversations",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}",
+                  "pm.test('One visible thread',()=>pm.expect(pm.response.json().data[0].conversation_key).to.eql(pm.collectionVariables.get('conversation_key')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out chat",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/logout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as peer",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{peer_email}}\",\"password\":\"{{fixture_password}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unsupported selectors are rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/company/ai/messages",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"intent\":\"stock_on_hand\",\"locale\":\"en\",\"question\":\"How many units?\",\"args\":{\"warehouse_id\":{{warehouse}},\"part_id\":{{part}},\"query\":\"unsupported\"}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422',()=>pm.response.to.have.status(422));",
+                  "if(pm.response.code!==422){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Peer cannot read a conversation",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/company/ai/conversations/{{conversation_key}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "if(pm.response.code!==404){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out peer",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/logout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as denied",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{denied_email}}\",\"password\":\"{{fixture_password}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unpurchased assistant entitlement",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/company/ai/conversations",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403',()=>pm.response.to.have.status(403));",
+                  "if(pm.response.code!==403){pm.execution.setNextRequest(null);return;}",
+                  "pm.test(\"code\",()=>pm.expect(pm.response.json().code).to.eql(\"feature_unavailable\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out denied",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/logout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code!==200){pm.execution.setNextRequest(null);return;}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
