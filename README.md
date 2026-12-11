@@ -1,298 +1,103 @@
 # STOCKMIND
 
-### Intelligent Auto Parts Warehouse Management System
+STOCKMIND is a multi-tenant inventory system for auto-parts companies. It connects warehouse operations, purchasing, replenishment and subscription administration in English and Arabic. The proposed **v1.0.0** is prepared for the Orange Coding Academy graduation demonstration on Windows loopback. [Release notes](CHANGELOG.md) · [Final verification](docs/milestone-08-final-verification.md)
 
-STOCKMIND is a multi-tenant B2B SaaS graduation project designed to help auto parts companies manage warehouses, inventory, suppliers, purchasing operations, and stock replenishment.
+## What it does
 
-The Super Admin and Company Admin workspaces provide platform administration, employee lifecycle and permissions, warehouse assignments, purchased plan usage, and billing history. The Company workspace also manages storage locations, parts, suppliers, inventory, purchase orders, and shipment receiving. Company Admins can use Stripe sandbox Checkout and the purchased local AI assistant. Both workspaces support English LTR, Arabic RTL, and light and dark themes.
+| Area | Implemented workflows |
+| --- | --- |
+| Platform administration | Company registration review, accounts, plans, subscriptions, confirmed manual payments, dashboard and notifications |
+| Company administration | Employee capacity and role management, permission overrides, warehouse assignments, profile, account status and billing history |
+| Warehouses and catalog | Warehouses, floors and shelves, parts and categories, suppliers and supplier-specific costs, lead times and minimum quantities |
+| Inventory and purchasing | Opening stock, receipts, issues, transfers, adjustments and immutable movement history. Purchase order approval, partial receiving, rejected quantities and accepted-only shipment posting |
+| Inventory Intelligence | Fulfilled-demand history, movement classification, moving-average forecasts, chronological backtesting, replenishment settings, supplier recommendations and scheduled alerts |
+| Payments and assistant | USD fixed-term Stripe sandbox Checkout and signed webhook fulfillment. Local English and Arabic chat grounded in authorized inventory, procurement and Intelligence data |
 
-## Project Objectives
+The Super Admin and eligible Company Admin have React workspaces with English LTR, Arabic RTL, and light and dark themes. Warehouse Managers, Warehouse Employees and Purchasing Officers use the operational API within their effective permissions and warehouse assignments. Restricted company accounts have an account-status view, and temporary passwords require a password change before protected operations. [Role and access rules](docs/authorization.md)
 
-- Manage multiple warehouses, floors, and shelves.
-- Track inventory quantities and stock movements.
-- Manage suppliers and purchase orders.
-- Reduce the risk of stock shortages.
-- Identify fast-moving and slow-moving products.
-- Generate intelligent purchasing recommendations.
-- Provide an AI assistant for inventory analysis.
-- Isolate company data through a multi-tenant architecture.
-- Support company subscriptions and online payments.
+## Architecture and stack
 
-## Technology Stack
+- **Backend** uses PHP 8.2+, Laravel 12, Sanctum 4, Eloquent and MariaDB. Controllers validate and dispatch to domain services. Company-scoped policies and transactions protect changes across inventory, procurement and billing. Laravel scheduling runs the hourly Inventory Intelligence alert scan.
+- **Frontend** uses React 19, React Router 8, Vite 8, Tailwind CSS 4, Axios and Recharts. The SPA and API use separate first-party loopback origins on the verified Windows setup.
+- **Providers** use Stripe PHP SDK 23.1 for sandbox billing and Ollama with the installed `qwen3.5:4b` model for local inference. Core workflows can run with both providers unavailable.
+- **Verification** uses PHPUnit, SQLite in memory, disposable MariaDB, Postman collections with Newman runners, and Chrome and Edge. Use the committed Composer and npm lockfiles.
 
-### Backend
+The route inventory comprises **153 relevant endpoints** and **46 permission keys**. [Architecture](docs/architecture.md) · [Permission registry](backend/config/permissions.php)
 
-- PHP 8.2+
-- Laravel 12
-- Laravel Sanctum
-- Eloquent ORM
-- MariaDB / MySQL
-- Stripe PHP SDK
-- Laravel HTTP Client
-- PHPUnit
+## Security boundaries
 
-### Frontend
+Sanctum sessions use cookie credentials and CSRF protection. Laravel resolves tenant identity from the current account and applies role, warehouse, account status and purchased-entitlement checks server-side. Password changes revoke prior tenant sessions. Keep private environment files, database credentials, Stripe keys and demo passwords outside Git.
 
-- React
-- Vite
-- JavaScript
-- Tailwind CSS
-- React Router
-- Axios
-- Lucide React
-- Recharts
-- ESLint
+Stripe Checkout takes its price and terms from the backend. Only signed, corroborated sandbox events can activate a subscription. The local launcher disables Checkout by default. Ollama listens on loopback. Laravel selects bounded read-only context, validates responses and enforces conversation ownership. AI history reads have a 30-day visibility cutoff. [Authorization](docs/authorization.md) · [Stripe fulfillment](docs/stripe-webhooks-api.md) · [AI contract](docs/ai-assistant-api.md)
 
-### Artificial Intelligence
+## Install for local development
 
-- Ollama
-- Qwen 3.5 — 4B
-- Provider-based AI architecture
+Use Windows with XAMPP for PHP and MariaDB, Composer, and a supported Node.js version of at least 22.22.0 for the locked frontend toolchain. Use a new, empty local MariaDB schema for a fresh installation. Keep the existing configuration and database when working with an established installation.
 
-### Development Tools
-
-- Git
-- GitHub
-- Visual Studio Code
-- XAMPP
-- Composer
-- NPM
-- Postman
-
-## User Roles
-
-| Role | Responsibility |
-|---|---|
-| Super Admin | Platform administration |
-| Company Admin | Company administration |
-| Warehouse Manager | Warehouse operations management |
-| Warehouse Employee | Inventory operations |
-| Purchasing Officer | Supplier and purchasing operations |
-
-Employee roles are available for account provisioning, warehouse assignments, and permission management. Their operational dashboards are planned for later milestones.
-
-## Architecture
-
-STOCKMIND follows a modular monolith backend architecture with a separate React frontend.
-
-- REST API communication
-- Service Layer
-- Dependency Injection
-- Interface-based AI providers
-- Session-based SPA authentication
-- CSRF protection
-- Tenant isolation and role-based access control
-
-## Project Structure
-
-```text
-STOCKMIND/
-├── backend/
-├── frontend/
-├── docs/
-├── .gitignore
-└── README.md
-```
-
-## Getting Started
-
-### Prerequisites
-
-- PHP 8.2 or compatible version
-- Composer
-- Node.js and NPM compatible with the installed Vite version
-- MySQL or MariaDB
-- An already installed local Ollama model is required for AI inference. A Stripe sandbox account is required for hosted test payments. The core workspaces can run without either service.
-
-### Fresh Installation
-
-From the project root:
-
-```powershell
-cd backend
-
+~~~powershell
+# From the repository root
+Push-Location backend
 composer install
-
-if (!(Test-Path .env)) { Copy-Item .env.example .env }
-
-php artisan key:generate
-```
-
-Create an empty MariaDB database and configure its credentials in `.env`. Set the local Super Admin seed email and password, then run `php artisan migrate` and `php artisan db:seed`. An operational Company Admin fixture needs an active company and a qualifying purchased subscription. Use the isolated fixture setup for walkthroughs that write data.
-
-### Existing Development Database
-
-Start MySQL in XAMPP and keep the existing `stockmind_db` and `backend/.env`. Use the [Milestone 02 verification guide](docs/milestone-02-final-verification.md) for disposable test setup and demonstrations.
-
-Start the backend:
-
-```powershell
-php artisan serve --host=localhost --port=8000
-```
-
-Backend URL:
-
-```text
-http://localhost:8000
-```
-
-### Frontend Setup
-
-From the project root:
-
-```powershell
-cd frontend
-
-npm.cmd ci
-
-if (!(Test-Path .env)) { Copy-Item .env.example .env }
-
-npm.cmd run dev -- --host localhost --port 5173 --strictPort
-```
-
-Frontend URL:
-
-```text
-http://localhost:5173/login
-```
-
-Set `VITE_API_URL=http://localhost:8000` and register the frontend origin with Laravel's CORS and Sanctum configuration. Sign in through the shared login. Super Admins reach `/platform/dashboard`. Eligible Company Admins reach `/company/dashboard` after Laravel confirms operational access. Restricted Company Admins reach `/account-status`. Eligible tenant accounts with temporary passwords go to `/change-password`.
-
-### Ollama Setup
-
-```powershell
-ollama list
-```
-
-Start Ollama if it is not already running:
-
-```powershell
-ollama serve
-```
-
-Ollama API URL:
-
-```text
-http://127.0.0.1:11434
-```
-
-Set `AI_PROVIDER=ollama`, the loopback Ollama URL and `OLLAMA_MODEL=qwen3.5:4b` in private backend configuration. The AI assistant requires the purchased entitlement and current warehouse and feature permissions. [AI configuration and API](docs/ai-assistant-api.md)
-
-### Stripe Sandbox
-
-Set the sandbox server key, matching account ID, trusted frontend return origin and endpoint-specific webhook signing secret in private backend configuration. Configure signed snapshot delivery to `/api/webhooks/stripe` and set `STRIPE_CHECKOUT_ENABLED=true` only in the approved sandbox environment. Manual billing remains available. [Checkout configuration](docs/stripe-checkout-api.md) · [Webhook setup](docs/stripe-webhooks-api.md)
-
-## API Health Check
-
-```http
-GET /api/health
-```
-
-Expected response:
-
-```json
-{
-    "application": "STOCKMIND",
-    "status": "online",
-    "database": "connected"
+if (!(Test-Path .env)) {
+    Copy-Item .env.example .env
+    php artisan key:generate
 }
-```
+Pop-Location
+
+Push-Location frontend
+npm.cmd ci
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+Pop-Location
+~~~
+
+For a fresh schema, configure `DB_*` and the private Super Admin seed settings in `backend/.env`, verify the selected schema, then run `php artisan migrate` and `php artisan db:seed` from `backend`. Use matching loopback hostnames in `APP_URL`, `FRONTEND_URL` and `SANCTUM_STATEFUL_DOMAINS`. Set the frontend's `VITE_API_URL` to the Laravel origin.
+
+~~~powershell
+# Terminal 1, from backend
+php artisan serve --host=127.0.0.1 --port=8000
+
+# Terminal 2, from frontend
+$env:VITE_API_URL = 'http://127.0.0.1:8000'
+npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
+~~~
+
+For those development commands, set `APP_URL=http://127.0.0.1:8000`, `FRONTEND_URL=http://127.0.0.1:5173` and `SANCTUM_STATEFUL_DOMAINS=127.0.0.1:5173` in the private backend configuration. Open `http://127.0.0.1:5173/login`. `GET /api/health` on the Laravel origin reports database connectivity.
+
+## Graduation deployment and demo
+
+Use the guarded PowerShell launcher and an isolated MariaDB demo schema. The default React address is `http://127.0.0.1:18219` and the Laravel address is `http://127.0.0.1:18218`. The launcher verifies the database identity and starts the React production build, Laravel and the scheduler. It can stop its own services, back up the fixture and restore it into a new schema. [Windows startup and recovery](docs/milestone-08-local-deployment.md)
+
+The demo starts with six synthetic companies, ten users, six parts, 226 stock movements and 100 complete demand days where applicable. The walkthrough covers registration and approval, transfers, partial receiving, forecasts, recommendations, alerts and bilingual chat. Use private fixture credentials and keep practice writes on the disposable database. Stripe's hosted sandbox requires internet. Use retained payment evidence and manual billing during an offline demo. [Demo roles and walkthrough](docs/graduation-demo-guide.md) · [End-to-end results](docs/milestone-08-e2e-verification.md)
 
 ## Testing
 
-### Backend
-
-```powershell
+~~~powershell
+# Backend, in a separate test shell
 $env:APP_ENV = 'testing'
 $env:DB_CONNECTION = 'sqlite'
 $env:DB_DATABASE = ':memory:'
 $env:DB_URL = 'null'
-php artisan test
-```
+php artisan test --compact
 
-Use the [isolated verification procedure](docs/milestone-02-phase-03-verification.md#reproduce-in-an-isolated-environment) for MariaDB. The Postman guides explain disposable fixtures, cookies, CSRF, and explicit mutation opt-in. [Company guide](docs/company-admin-postman-guide.md) · [Warehouse and Catalog guide](docs/warehouse-catalog-postman-guide.md) · [Inventory guide](docs/inventory-postman-guide.md) · [Procurement guide](docs/procurement-postman-guide.md)
-
-For the two Milestone 07 HTTP collections, use the already-installed Newman module and run `node scripts/stockmind-m07-newman.cjs` from `backend` after verifying the disposable schema. The runner supplies synthetic provider responses and enables fixture writes only in memory. [Milestone 07 verification instructions](docs/milestone-07-final-verification.md)
-
-### Frontend
-
-```powershell
+# Frontend, in a separate shell from frontend/
 npm.cmd run lint
-
 npm.cmd run build
-```
+~~~
 
-## Development Roadmap
+The final application regression evidence is **158 passing tests on each engine**. Use the disposable-instance procedure for MariaDB. Postman environments are tracked as blank templates, and verified writes require an explicit opt-in. [Isolated MariaDB procedure](docs/milestone-02-phase-03-verification.md#reproduce-in-an-isolated-environment) · [Guarded Newman runner](docs/milestone-07-final-verification.md#reproduce-the-guarded-http-checks) · [Postman Desktop checklist](docs/graduation-demo-guide.md#postman-desktop-manual-checklist)
 
-- [x] Project foundation
-- [x] Authentication and platform user management
-- [x] Multi-tenancy and permissions
-- [x] Super Admin API and dashboard
-- [x] Platform subscriptions and manual payment records
-- [x] Company Admin dashboard and tenant account access
-- [x] Employee lifecycle, purchased employee limits, permissions, and warehouse assignments
-- [x] Company settings, billing history, notifications, and personal profile
-- [x] Warehouse, floor, and shelf management
-- [x] Categories, parts, suppliers, and supplier-part terms
-- [x] Inventory management
-- [x] Purchase order management
-- [x] Shipment receiving
-- [x] Stock movement operations
-- [x] Inventory intelligence and replenishment alerts
-- [x] Stripe sandbox Checkout and signed webhook fulfillment
-- [x] Local read-only AI assistant and private conversation history
-- [ ] Final testing and deployment
+## Reference
 
-## Security
+- [Company Admin API](docs/company-admin-api.md) · [Warehouse API](docs/warehouse-api.md) · [Catalog and supplier API](docs/catalog-supplier-api.md)
+- [Inventory operations](docs/inventory-stock-operations-api.md) · [Purchase orders](docs/purchase-orders-api.md) · [Shipments](docs/shipments-api.md)
+- [Demand analytics](docs/demand-analytics-api.md) · [Forecasting and recommendations](docs/inventory-forecasting-api.md) · [Intelligence UI](docs/frontend-intelligence.md)
+- [Stripe Checkout](docs/stripe-checkout-api.md) · [Stripe webhooks](docs/stripe-webhooks-api.md) · [Local assistant](docs/ai-assistant-api.md)
+- [Security and performance](docs/milestone-08-security-performance-review.md) · [Browser verification](docs/milestone-08-ui-polish.md) · [Release evidence](docs/milestone-08-final-verification.md)
 
-- Environment variables are excluded from version control.
-- SPA authentication uses cookies and sessions.
-- CSRF protection is configured.
-- Platform billing records explicitly confirmed manual payments. Company sandbox Checkout fulfillment requires a signed, corroborated Stripe event.
-- Tenant password changes use the shared session-based endpoint and revoke previous sessions.
-- Ollama runs on loopback. Laravel selects authorized facts and validates structured output.
-- Tenant authorization and data isolation are enforced server-side.
+## Release limits
 
-## Documentation
+The approved release is local only. Public hosting and production HTTPS remain unverified. Postman Desktop execution is pending. Performance results are from bounded local trials, with cold starts and sustained concurrent workloads unverified. The restricted-network browser rehearsal kept the host network enabled. Forecasts use fulfilled demand history and cannot observe lost demand. Physical deletion of AI chats requires separate approval. [Full release limits](docs/milestone-08-final-verification.md#release-limitations)
 
-- [System Architecture](docs/architecture.md)
-- [Development Log](docs/development-log.md)
-- [Milestone 01 Verification and Handoff](docs/milestone-01-final-verification.md)
-- [Milestone 02 Final Verification](docs/milestone-02-final-verification.md)
-- [Company Admin API](docs/company-admin-api.md)
-- [Company Admin Frontend](docs/frontend-company.md)
-- [Company Admin Postman Walkthrough](docs/company-admin-postman-guide.md)
-- [Milestone 03 Final Verification](docs/milestone-03-final-verification.md)
-- [Warehouse API](docs/warehouse-api.md)
-- [Catalog and Supplier API](docs/catalog-supplier-api.md)
-- [Warehouse and Catalog Frontend](docs/frontend-warehouse-catalog.md)
-- [Warehouse and Catalog Postman Guide](docs/warehouse-catalog-postman-guide.md)
-- [Inventory Opening Stock API](docs/inventory-opening-stock-api.md)
-- [Inventory Stock Operations API](docs/inventory-stock-operations-api.md)
-- [Inventory Frontend](docs/frontend-inventory.md)
-- [Milestone 04 Final Verification and Purchasing Handoff](docs/milestone-04-final-verification.md)
-- [Purchase Orders API](docs/purchase-orders-api.md)
-- [Shipments API](docs/shipments-api.md)
-- [Procurement Frontend](docs/frontend-procurement.md)
-- [Procurement Postman Guide](docs/procurement-postman-guide.md)
-- [Milestone 05 Final Verification and Inventory Intelligence Handoff](docs/milestone-05-final-verification.md)
-- [Demand Analytics API](docs/demand-analytics-api.md)
-- [Forecasting and Recommendations API](docs/inventory-forecasting-api.md)
-- [Intelligence Postman Walkthrough](docs/intelligence-postman-guide.md)
-- [Intelligence Frontend](docs/frontend-intelligence.md)
-- [Milestone 06 Final Verification and Stripe & AI Handoff](docs/milestone-06-final-verification.md)
-- [Stripe Checkout API](docs/stripe-checkout-api.md)
-- [Stripe Webhook API and Sandbox Evidence](docs/stripe-webhooks-api.md)
-- [AI Assistant API](docs/ai-assistant-api.md)
-- [React Payments and AI Workspace](docs/frontend-payments-ai.md)
-- [Milestone 07 Final Verification and Milestone 08 Handoff](docs/milestone-07-final-verification.md)
+## Development attribution
 
-## Project Status
-
-Milestone 07 adds fixed-term Stripe sandbox Checkout, signed payment fulfillment and a local assistant for authorized inventory and procurement questions. Replenishment alerts still require Laravel scheduling and database-backed cache. Production deployment, load testing and security hardening remain in Milestone 08. [Milestone 07 verification and handoff](docs/milestone-07-final-verification.md)
-
-## Graduation Project
-
-Orange Coding Academy — Cohort 7
-
-Full Stack Web Development
+Orange Coding Academy, Cohort 7, Full Stack Web Development graduation project. The repository records development under `MotasemAlqam1`. Git history is the source for individual commit attribution.
