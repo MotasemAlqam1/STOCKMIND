@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.1.0 — Graduation source-code release
+
+### Application
+
+- Added an English and Arabic landing page and refined shared navigation, dashboards, account status, management forms, and operational views.
+- Added UTC historical date validation and improved loading, filtered-empty, validation, and retry states.
+- Added Arabic part names and search, with a nullable migration that preserves existing names. Added authenticated private product image delivery, replacement, and removal. The application inventory is 156 routes and 46 permissions.
+- Added guarded showcase fixture preparation and reconciliation. The verified private jury package restored 500 bilingual parts and 441 representative images.
+- Updated the development-only Laravel Pint lock entry to 1.30.7. [Dependency advisory](https://github.com/laravel/pint/security/advisories/GHSA-x3fj-vxgr-g763)
+
+### Verification and scope
+
+- Retained regression results include 164 passing SQLite tests, 160 passing MariaDB tests with four SQLite-only skips, five passing frontend tests, and successful ESLint and Vite builds.
+- Stripe test mode verified a USD 1.25 Checkout payment, authentic signed webhook fulfillment, signature rejection, and duplicate-delivery protection. QA-001 remains a hosted Link display limitation for a strict card-only menu. [Stripe Link options](https://docs.stripe.com/payments/link/link-payment-integrations)
+- The local jury rehearsal verified authenticated image rendering, tenant isolation, and genuine English and Arabic Ollama stock answers. The browser recorded zero external HTTP requests with non-loopback destinations blocked.
+- The supported demonstration scope is the prepared Windows loopback setup. Public deployment, live Stripe, a physically disconnected restore on another computer, and scheduler writes in the jury setup remain unverified.
+
+The private package contains fictional accounts, synthetic operational history, representative product images, and attribution. The data, images, model files, and credentials are separate from the source-code release. [Jury demonstration scope](docs/showcase-jury-demo-guide.md)
+
 ## v1.0.0 — Proposed local graduation release
 
 ### Application

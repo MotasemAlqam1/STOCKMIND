@@ -1,41 +1,37 @@
 # STOCKMIND
 
-STOCKMIND is a multi-tenant inventory system for auto-parts companies. It connects warehouse operations, purchasing, replenishment and subscription administration in English and Arabic. The proposed **v1.0.0** is prepared for the Orange Coding Academy graduation demonstration on Windows loopback. [Release notes](CHANGELOG.md) · [Final verification](docs/milestone-08-final-verification.md)
+STOCKMIND is a bilingual, multi-tenant inventory system for auto-parts businesses. It brings warehouse operations, purchasing, replenishment, subscriptions, and administration into one application. **v1.1.0 is the graduation source-code release.** The jury application was verified on an isolated Windows loopback setup. [Release notes](CHANGELOG.md) · [Jury demonstration](docs/showcase-jury-demo-guide.md)
 
-## What it does
+## Implemented features
 
-| Area | Implemented workflows |
+| Area | Workflows |
 | --- | --- |
-| Platform administration | Company registration review, accounts, plans, subscriptions, confirmed manual payments, dashboard and notifications |
-| Company administration | Employee capacity and role management, permission overrides, warehouse assignments, profile, account status and billing history |
-| Warehouses and catalog | Warehouses, floors and shelves, parts and categories, suppliers and supplier-specific costs, lead times and minimum quantities |
-| Inventory and purchasing | Opening stock, receipts, issues, transfers, adjustments and immutable movement history. Purchase order approval, partial receiving, rejected quantities and accepted-only shipment posting |
-| Inventory Intelligence | Fulfilled-demand history, movement classification, moving-average forecasts, chronological backtesting, replenishment settings, supplier recommendations and scheduled alerts |
-| Payments and assistant | USD fixed-term Stripe sandbox Checkout and signed webhook fulfillment. Local English and Arabic chat grounded in authorized inventory, procurement and Intelligence data |
+| Public and account pages | English and Arabic landing page, reference pricing, registration, sign-in, and restricted account-status views |
+| Platform and Company administration | Dashboards, company approvals, employees, permissions, warehouse assignments, plans, subscriptions, manual payment records, and notifications |
+| Warehouses and catalog | Warehouses, floors, shelves, categories, bilingual part names and search, supplier terms, and private product images |
+| Inventory and procurement | Opening stock, receipts, issues, transfers, adjustments, movement history, purchase orders, inspection, allocation, and shipment confirmation |
+| Inventory Intelligence | Fulfilled-demand history, moving-average forecasts, chronological backtesting, supplier purchase recommendations, and replenishment alerts |
+| Stripe sandbox and local AI | Fixed-term sandbox Checkout with signed webhook fulfillment, and an English and Arabic Ollama assistant grounded in authorized data |
 
-The Super Admin and eligible Company Admin have React workspaces with English LTR, Arabic RTL, and light and dark themes. Warehouse Managers, Warehouse Employees and Purchasing Officers use the operational API within their effective permissions and warehouse assignments. Restricted company accounts have an account-status view, and temporary passwords require a password change before protected operations. [Role and access rules](docs/authorization.md)
+The Super Admin and Company Admin use React workspaces with English LTR, Arabic RTL, and light and dark themes. Warehouse Managers, Warehouse Employees, and Purchasing Officers use the operational API within their effective permissions and warehouse assignments. [Role and access rules](docs/authorization.md)
 
-## Architecture and stack
+## Architecture and security
 
-- **Backend** uses PHP 8.2+, Laravel 12, Sanctum 4, Eloquent and MariaDB. Controllers validate and dispatch to domain services. Company-scoped policies and transactions protect changes across inventory, procurement and billing. Laravel scheduling runs the hourly Inventory Intelligence alert scan.
-- **Frontend** uses React 19, React Router 8, Vite 8, Tailwind CSS 4, Axios and Recharts. The SPA and API use separate first-party loopback origins on the verified Windows setup.
-- **Providers** use Stripe PHP SDK 23.1 for sandbox billing and Ollama with the installed `qwen3.5:4b` model for local inference. Core workflows can run with both providers unavailable.
-- **Verification** uses PHPUnit, SQLite in memory, disposable MariaDB, Postman collections with Newman runners, and Chrome and Edge. Use the committed Composer and npm lockfiles.
+- Laravel 12, Sanctum 4, Eloquent, PHP, and MariaDB provide the API and persistence. Controllers validate requests and delegate to domain services. Transactions protect inventory, procurement, and billing state changes.
+- React 19, React Router 8, Vite 8, Tailwind CSS 4, Axios, and Recharts provide the SPA. The verified local setup uses separate first-party loopback origins.
+- Sanctum uses cookie sessions and CSRF protection. The API applies role, tenant, warehouse, and subscription checks. Password changes revoke prior tenant sessions.
+- The catalog delivers product images through authenticated endpoints from tenant-scoped private storage. Upload handling validates and decodes image content before saving it. The UI retains a placeholder for unavailable images.
+- Stripe PHP SDK 23.1 handles the sandbox integration. Ollama runs locally with `qwen3.5:4b`. The assistant uses bounded read-only context, validates responses, and checks conversation ownership.
 
-The route inventory comprises **153 relevant endpoints** and **46 permission keys**. [Architecture](docs/architecture.md) · [Permission registry](backend/config/permissions.php)
+The verified inventory comprises **156 application routes** and **46 permissions**. Keep credentials, private files, and demo data outside Git. [Architecture](docs/architecture.md) · [Permission registry](backend/config/permissions.php) · [Image API](docs/bilingual-parts-images-verification.md) · [AI contract](docs/ai-assistant-api.md)
 
-## Security boundaries
+## Local installation and development
 
-Sanctum sessions use cookie credentials and CSRF protection. Laravel resolves tenant identity from the current account and applies role, warehouse, account status and purchased-entitlement checks server-side. Password changes revoke prior tenant sessions. Keep private environment files, database credentials, Stripe keys and demo passwords outside Git.
+Install PHP 8.2 or a compatible newer version, MariaDB, Composer, and a supported Node.js version compatible with the lockfile. The Windows rehearsal used PHP 8.2.12, MariaDB 10.4.32, Node.js 24.21.0, and Ollama 0.40.22. PHP needs PDO MySQL for MariaDB, PDO SQLite for the in-memory suite, and GD with JPEG, PNG, and WebP support plus Fileinfo for image uploads. Use the committed Composer and npm lockfiles.
 
-Stripe Checkout takes its price and terms from the backend. Only signed, corroborated sandbox events can activate a subscription. The local launcher disables Checkout by default. Ollama listens on loopback. Laravel selects bounded read-only context, validates responses and enforces conversation ownership. AI history reads have a 30-day visibility cutoff. [Authorization](docs/authorization.md) · [Stripe fulfillment](docs/stripe-webhooks-api.md) · [AI contract](docs/ai-assistant-api.md)
-
-## Install for local development
-
-Use Windows with XAMPP for PHP and MariaDB, Composer, and a supported Node.js version of at least 22.22.0 for the locked frontend toolchain. Use a new, empty local MariaDB schema for a fresh installation. Keep the existing configuration and database when working with an established installation.
+From the repository root in PowerShell:
 
 ~~~powershell
-# From the repository root
 Push-Location backend
 composer install
 if (!(Test-Path .env)) {
@@ -50,54 +46,54 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 Pop-Location
 ~~~
 
-For a fresh schema, configure `DB_*` and the private Super Admin seed settings in `backend/.env`, verify the selected schema, then run `php artisan migrate` and `php artisan db:seed` from `backend`. Use matching loopback hostnames in `APP_URL`, `FRONTEND_URL` and `SANCTUM_STATEFUL_DOMAINS`. Set the frontend's `VITE_API_URL` to the Laravel origin.
+For a fresh install, configure the `DB_*` and `STOCKMIND_ADMIN_*` settings privately in `backend/.env`. Confirm that the selected database is a new, empty local schema before running `php artisan migrate` and `php artisan db:seed` from `backend`. Preserve the application key and database when using an existing installation.
+
+For the development origins below, set `APP_URL=http://127.0.0.1:8000`, `FRONTEND_URL=http://127.0.0.1:5173`, and `SANCTUM_STATEFUL_DOMAINS=127.0.0.1:5173` in the backend configuration. Use the same loopback hostname for both services.
 
 ~~~powershell
-# Terminal 1, from backend
+# Terminal 1, from backend/
 php artisan serve --host=127.0.0.1 --port=8000
 
-# Terminal 2, from frontend
+# Terminal 2, from frontend/
 $env:VITE_API_URL = 'http://127.0.0.1:8000'
 npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ~~~
 
-For those development commands, set `APP_URL=http://127.0.0.1:8000`, `FRONTEND_URL=http://127.0.0.1:5173` and `SANCTUM_STATEFUL_DOMAINS=127.0.0.1:5173` in the private backend configuration. Open `http://127.0.0.1:5173/login`. `GET /api/health` on the Laravel origin reports database connectivity.
+Open [the local frontend](http://127.0.0.1:5173/). Laravel's `GET /api/health` reports database connectivity. To use the optional assistant, run Ollama on loopback, make `qwen3.5:4b` available locally, and configure the backend's `OLLAMA_BASE_URL` and `OLLAMA_MODEL`. The model files are distributed separately from the source. [Local AI setup](docs/ai-assistant-api.md)
 
-## Graduation deployment and demo
-
-Use the guarded PowerShell launcher and an isolated MariaDB demo schema. The default React address is `http://127.0.0.1:18219` and the Laravel address is `http://127.0.0.1:18218`. The launcher verifies the database identity and starts the React production build, Laravel and the scheduler. It can stop its own services, back up the fixture and restore it into a new schema. [Windows startup and recovery](docs/milestone-08-local-deployment.md)
-
-The demo starts with six synthetic companies, ten users, six parts, 226 stock movements and 100 complete demand days where applicable. The walkthrough covers registration and approval, transfers, partial receiving, forecasts, recommendations, alerts and bilingual chat. Use private fixture credentials and keep practice writes on the disposable database. Stripe's hosted sandbox requires internet. Use retained payment evidence and manual billing during an offline demo. [Demo roles and walkthrough](docs/graduation-demo-guide.md) · [End-to-end results](docs/milestone-08-e2e-verification.md)
-
-## Testing
+## Testing and verified results
 
 ~~~powershell
-# Backend, in a separate test shell
+# Backend, from backend/ in a separate test shell
 $env:APP_ENV = 'testing'
 $env:DB_CONNECTION = 'sqlite'
 $env:DB_DATABASE = ':memory:'
 $env:DB_URL = 'null'
-php artisan test --compact
+php vendor/bin/phpunit --do-not-cache-result
 
-# Frontend, in a separate shell from frontend/
+# Frontend, from frontend/
+node --test tests/dateRange.test.mjs tests/partPresentation.test.mjs
 npm.cmd run lint
 npm.cmd run build
 ~~~
 
-The final application regression evidence is **158 passing tests on each engine**. Use the disposable-instance procedure for MariaDB. Postman environments are tracked as blank templates, and verified writes require an explicit opt-in. [Isolated MariaDB procedure](docs/milestone-02-phase-03-verification.md#reproduce-in-an-isolated-environment) · [Guarded Newman runner](docs/milestone-07-final-verification.md#reproduce-the-guarded-http-checks) · [Postman Desktop checklist](docs/graduation-demo-guide.md#postman-desktop-manual-checklist)
+The retained release regression recorded **164 passing tests on SQLite** with 3,185 assertions, and **160 passing tests on isolated MariaDB** with 2,946 assertions. Four image tests require in-memory SQLite and were skipped on MariaDB. All five frontend tests, ESLint, and the Vite production build passed. Use the guarded disposable instance for MariaDB regression and the blank Postman templates for local HTTP checks. [Isolated MariaDB procedure](docs/milestone-02-phase-03-verification.md#reproduce-in-an-isolated-environment)
 
-## Reference
+A separate sandbox rehearsal completed a USD 1.25 payment, verified authentic signed webhook fulfillment, and confirmed that replaying the same event created no duplicate payment or activation. An invalid signature was rejected. A browser redirect alone left the payment and subscription pending. **QA-001** records a hosted Stripe display limitation. Bank and Klarna appeared through Link while the retrieved Checkout Session listed card only. [Webhook behavior](docs/stripe-webhooks-api.md) · [Stripe Link options](https://docs.stripe.com/payments/link/link-payment-integrations)
 
-- [Company Admin API](docs/company-admin-api.md) · [Warehouse API](docs/warehouse-api.md) · [Catalog and supplier API](docs/catalog-supplier-api.md)
-- [Inventory operations](docs/inventory-stock-operations-api.md) · [Purchase orders](docs/purchase-orders-api.md) · [Shipments](docs/shipments-api.md)
-- [Demand analytics](docs/demand-analytics-api.md) · [Forecasting and recommendations](docs/inventory-forecasting-api.md) · [Intelligence UI](docs/frontend-intelligence.md)
-- [Stripe Checkout](docs/stripe-checkout-api.md) · [Stripe webhooks](docs/stripe-webhooks-api.md) · [Local assistant](docs/ai-assistant-api.md)
-- [Security and performance](docs/milestone-08-security-performance-review.md) · [Browser verification](docs/milestone-08-ui-polish.md) · [Release evidence](docs/milestone-08-final-verification.md)
+The private jury rehearsal restored 500 bilingual parts and 441 representative images. It verified those images in the browser and compared genuine English and Arabic Ollama answers with authorized inventory data. The browser rehearsal recorded zero external HTTP requests with non-loopback destinations blocked.
 
-## Release limits
+## Demonstration and release limits
 
-The approved release is local only. Public hosting and production HTTPS remain unverified. Postman Desktop execution is pending. Performance results are from bounded local trials, with cold starts and sustained concurrent workloads unverified. The restricted-network browser rehearsal kept the host network enabled. Forecasts use fulfilled demand history and cannot observe lost demand. Physical deletion of AI chats requires separate approval. [Full release limits](docs/milestone-08-final-verification.md#release-limitations)
+Use the owner-provided private jury package for the verified demonstration. It includes fictional companies and accounts, synthetic stock and procurement history, and representative images with attribution. Representative images do not establish OEM identity or vehicle compatibility. The package, backups, encryption key, credentials, source catalog, private images, and model files are separate from this repository. Use a disposable restore for rehearsal writes. [Jury demonstration guide](docs/showcase-jury-demo-guide.md)
 
-## Development attribution
+The local jury launcher disables Stripe and runs the scheduler in dry-run mode. Hosted Stripe sandbox tests require network access. Production hosting, live Stripe, scheduler writes in the jury environment, and a physically disconnected restore on a second machine remain unverified. Forecasting uses recorded fulfilled demand and has limited visibility into lost demand. Saved AI conversations have a 30-day visibility window.
 
-Orange Coding Academy, Cohort 7, Full Stack Web Development graduation project. The repository records development under `MotasemAlqam1`. Git history is the source for individual commit attribution.
+Before any production deployment, use supported, patched PHP and MariaDB, serve Laravel from `backend/public` over HTTPS, disable debug output, restrict CORS and Sanctum origins, and verify secure session and proxy settings. Provision private storage and secret management, and test backups, restore, scheduler execution, monitoring, and billing separately. This release records local graduation verification. [Laravel deployment](https://laravel.com/docs/12.x/deployment) · [Sanctum SPA authentication](https://laravel.com/docs/12.x/sanctum)
+
+## Reference and attribution
+
+- [Warehouse and catalog API](docs/catalog-supplier-api.md) · [Inventory operations](docs/inventory-stock-operations-api.md) · [Purchase orders](docs/purchase-orders-api.md) · [Shipments](docs/shipments-api.md)
+- [Demand analytics](docs/demand-analytics-api.md) · [Forecasting and recommendations](docs/inventory-forecasting-api.md) · [Design specification](DESIGN.md)
+
+Orange Coding Academy, Cohort 7, Full Stack Web Development graduation project. Git history records individual development attribution.
