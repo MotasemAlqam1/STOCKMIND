@@ -1,0 +1,62 @@
+.workspace .company-management { max-inline-size: 1512px; }
+.workspace .company-management .page-stack { gap: var(--space-4); }
+.company-management .card-heading { border-block-end: 1px solid var(--border); }
+.company-management .page-actions > .button { max-inline-size: 100%; white-space: normal; }
+.company-management .form-grid,
+.company-management .company-usage-grid { gap: var(--space-3); }
+.company-management .details-grid > div > dd { line-height: var(--leading-copy); }
+.company-management .table-scroll .operation-identifier { white-space: normal; overflow-wrap: anywhere; }
+.company-management .table-scroll :is(td bdi, td .row-link) {
+  display: inline-block;
+  max-inline-size: 30ch;
+  overflow-wrap: anywhere;
+}
+.company-management .table-scroll td :is(.row-link, .operation-inline) { white-space: normal; }
+.workspace .company-management .table-scroll th { white-space: nowrap; }
+.company-management .operation-parts-list :is(th, td):nth-child(2) { display: table-cell; }
+.company-management .operation-parts-list .operation-part-sku { display: none; }
+.company-management .operation-parts-list .operation-part-name { inline-size: auto; }
+.company-management .inventory-summary .details-grid { gap: var(--space-3); }
+.company-management .inventory-summary .details-grid > div {
+  padding: var(--space-3);
+  background: var(--surface-elevated);
+  border-radius: 8px;
+}
+.company-management .inventory-summary .details-grid dd { color: var(--heading); }
+
+.company-management :is(.company-card-body, .company-capacity, .procurement-fields, .insight-content, .assistant-content) {
+  padding: var(--management-inset);
+}
+.company-management .procurement-fieldset { gap: var(--space-3); }
+.company-management .procurement-location-row + .procurement-location-row { border-block-start: 1px solid var(--border); }
+.company-management .procurement-section-note { padding-inline: var(--management-inset); }
+.company-management .insight-plot {
+  padding-block: var(--space-2);
+  background: var(--surface-elevated);
+  border-radius: 8px;
+}
+.company-management .insight-suppliers > *, .company-management .assistant-content > * { min-inline-size: 0; }
+.company-management .assistant-turn { padding: var(--management-inset); gap: var(--space-3); }
+.company-management .assistant-question {
+  padding: var(--space-3);
+  background: var(--surface);
+  border-inline-start: 3px solid var(--primary);
+  border-radius: 8px;
+}
+.company-management .assistant-answer { line-height: var(--leading-copy); white-space: pre-wrap; }
+.company-management .assistant-threads a[aria-current] {
+  color: var(--primary-ink);
+  background: var(--primary-soft);
+  border-color: var(--selected);
+}
+.company-management .assistant-references a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 32px;
+  padding-inline: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+@media (max-width: 760px) {
+  .workspace .company-management .page-stack { gap: var(--space-3); }
+}

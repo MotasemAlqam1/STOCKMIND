@@ -8,7 +8,7 @@ import { ListPage } from '../../components/ListPage'
 
 export function PaymentsList() {
   const { t, date, currency } = useLocale()
-  return <ListPage title="Payments" description="Review payment records and refunds by currency."
+  return <ListPage title="Payments" toolbarFilter="status" dateMode="historical" description="Review payment records and refunds by currency."
     loader={payments.list}
     filters={[{ key: 'company_id', label: 'Company ID' }, { key: 'subscription_id', label: 'Subscription ID' },
       { key: 'provider', label: 'Provider', options: providers }, { key: 'status', label: 'Status', options: paymentStatuses },
@@ -17,10 +17,10 @@ export function PaymentsList() {
     sorts={[[ 'created_at', 'Created at' ], ['id', 'ID'], ['paid_at', 'Paid at'], ['amount', 'Amount'], ['status', 'Status']]}
     columns={[
       { label: 'Payment ID', render: row => <Link className="row-link" to={'/platform/payments/' + row.id}>#{row.id}</Link> },
-      { label: 'Company', render: row => row.company?.name ?? '#' + row.company_id },
+      { label: 'Company', wide: true, render: row => <bdi>{row.company?.name ?? '#' + row.company_id}</bdi> },
       { label: 'Subscription', render: row => <Link className="inline-link" to={'/platform/subscriptions/' + row.subscription_id}>#{row.subscription_id}</Link> },
-      { label: 'Amount', render: row => <bdi>{currency(row.amount, row.currency)}</bdi> },
-      { label: 'Refunded amount', render: row => <bdi>{currency(row.refunded_amount, row.currency)}</bdi> },
+      { label: 'Amount', align: 'end', render: row => <bdi>{currency(row.amount, row.currency)}</bdi> },
+      { label: 'Refunded amount', align: 'end', render: row => <bdi>{currency(row.refunded_amount, row.currency)}</bdi> },
       { label: 'Provider', render: row => t(row.provider) },
       { label: 'Status', render: row => <Badge value={row.status} /> },
       { label: 'Paid at', render: row => date(row.paid_at, true) },
@@ -32,7 +32,8 @@ export function PaymentDetails() {
   const { id } = useParams()
   const { t, date, currency } = useLocale()
   const resource = useResource(payments.get, id)
-  return <div className="stack page-stack">
+  return <div className="stack page-stack management-page">
+    {!resource.data && <PageHeader title="Payment details" back="/platform/payments" />}
     <ResourceState resource={resource}>{({ data: row }) => <>
       <PageHeader title={t('Payment #{id}', { id: row.id })} back="/platform/payments" actions={<Badge value={row.status} />} />
       <Card title="Payment details"><Details items={[

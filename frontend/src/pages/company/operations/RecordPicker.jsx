@@ -1,10 +1,11 @@
+import { partName } from '../../../utils/partPresentation.mjs'
 import { useId, useState } from 'react'
 import { Button, Field, InputField, Pagination, ResourceState } from '../../../components/ui'
 import { useLocale } from '../../../context/contexts'
 import { useResource } from '../../../hooks/useResource'
 
 export function RecordPicker({ label, name, loader, get, value, current, onChange, error, activeOnly = true, clearable = false, searchable = true }) {
-  const { t } = useLocale()
+  const { t, language } = useLocale()
   const resultsId = useId()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState('')
@@ -27,7 +28,7 @@ export function RecordPicker({ label, name, loader, get, value, current, onChang
   return <div className="stack compact-gap operation-picker">
     <Field label={label} error={error}>{attributes => <Button {...attributes} name={name} variant="secondary"
       aria-controls={open ? resultsId : undefined} aria-expanded={open} onClick={() => setOpen(state => !state)}>
-      {record ? <bdi>{record.name ?? record.code}</bdi> : value ? <bdi dir="ltr">#{value}</bdi> : t('Choose a record')}
+      {record ? <bdi>{partName(record, language) ?? record.code}</bdi> : value ? <bdi dir="ltr">#{value}</bdi> : t('Choose a record')}
     </Button>}</Field>
     {clearable && value && <Button variant="ghost" onClick={() => { setChosen(null); onChange('') }}>{t('Clear selection')}</Button>}
     {open && <div id={resultsId} className="operation-picker-results stack compact-gap">
@@ -41,7 +42,7 @@ export function RecordPicker({ label, name, loader, get, value, current, onChang
           <Button variant="ghost" aria-pressed={String(value) === String(row.id)} onClick={() => {
             setChosen(row); onChange(String(row.id), row); setOpen(false)
             document.getElementById(resultsId)?.parentElement.querySelector('button[aria-expanded]')?.focus()
-          }}><bdi>{row.name ?? row.code}</bdi>{row.sku && <small><bdi dir="ltr">{row.sku}</bdi></small>}</Button>
+          }}><bdi>{partName(row, language) ?? row.code}</bdi>{row.sku && <small><bdi dir="ltr">{row.sku}</bdi></small>}</Button>
         </li>)}</ul> : <p className="muted">{t('No records found')}</p>}
         {data.meta.last_page > 1 && <Pagination page={data.meta.current_page} last={data.meta.last_page} total={data.meta.total}
           onPage={page => setQuery(previous => ({ ...previous, page }))} />}

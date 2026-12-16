@@ -56,7 +56,7 @@ export function CurrentSubscription() {
 
 export function SubscriptionHistory() {
   const { t, date, currency } = useLocale()
-  return <ListPage title="Subscription history" loader={subscriptions.list}
+  return <ListPage title="Subscription history" toolbarFilter="status" dateMode="calendar" loader={subscriptions.list}
     actions={<LinkButton to="/company/subscription" variant="secondary">{t('Current subscription')}</LinkButton>}
     filters={[
       { key: 'status', label: 'Stored status', options: subscriptionStatuses }, { key: 'billing_cycle', label: 'Billing cycle', options: billingCycles },
@@ -67,7 +67,7 @@ export function SubscriptionHistory() {
       { label: 'Subscription', render: row => <Link className="row-link" to={'/company/subscriptions/' + row.id}>{row.plan_snapshot?.name ?? '#' + row.id}</Link> },
       { label: 'Effective status', render: row => <Badge value={row.effective_status} /> },
       { label: 'Billing cycle', render: row => t(row.billing_cycle) },
-      { label: 'Price', render: row => <bdi>{currency(row.price, row.currency)}</bdi> },
+      { label: 'Price', align: 'end', render: row => <bdi>{currency(row.price, row.currency)}</bdi> },
       { label: 'Starts at', render: row => date(row.starts_at) },
       { label: 'Expires at', render: row => date(row.expires_at) },
     ]} />
@@ -96,7 +96,7 @@ function SubscriptionPayment({ initial, refreshSubscription }) {
 
 export function CompanyPayments() {
   const { t, date, currency } = useLocale()
-  return <ListPage title="Payments" description="Review payment records and refunds by currency." loader={payments.list}
+  return <ListPage title="Payments" toolbarFilter="status" dateMode="historical" description="Review payment records and refunds by currency." loader={payments.list}
     filters={[
       { key: 'subscription_id', label: 'Subscription ID' }, { key: 'provider', label: 'Provider', options: providers },
       { key: 'status', label: 'Status', options: paymentStatuses }, { key: 'currency', label: 'Currency', type: 'text', maxLength: 3, transform: value => value.toUpperCase() },
@@ -106,7 +106,7 @@ export function CompanyPayments() {
     columns={[
       { label: 'Payment ID', render: row => <Link className="row-link" to={'/company/payments/' + row.id}>#{row.id}</Link> },
       { label: 'Subscription', render: row => <Link className="inline-link" to={'/company/subscriptions/' + row.subscription_id}>#{row.subscription_id}</Link> },
-      { label: 'Amount', render: row => <bdi>{currency(row.amount, row.currency)}</bdi> },
+      { label: 'Amount', align: 'end', render: row => <bdi>{currency(row.amount, row.currency)}</bdi> },
       { label: 'Refunded amount', render: row => <bdi>{currency(row.refunded_amount, row.currency)}</bdi> },
       { label: 'Provider', render: row => t(row.provider) },
       { label: 'Status', render: row => <Badge value={row.status} /> },

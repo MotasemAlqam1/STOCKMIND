@@ -8,12 +8,13 @@ import { ActionError, Card, InputField, PageHeader, PasswordField, ResourceState
 import { CapacityDetails } from './Usage'
 import { employeeContact } from '../../utils/companyForms'
 
-export function EmployeeFields({ record, errors }) {
+export function EmployeeFields({ record, errors, children }) {
   return <div className="form-grid">
     <InputField label="Full name" name="name" required maxLength={255} defaultValue={record?.name} error={errors?.name} />
     <InputField label="Email address" name="email" type="email" required maxLength={255} dir="ltr"
       defaultValue={record?.email} error={errors?.email} />
     <InputField label="Phone" name="phone" type="tel" maxLength={255} dir="ltr" defaultValue={record?.phone ?? ''} error={errors?.phone} />
+    {children}
   </div>
 }
 
@@ -58,11 +59,12 @@ export function EmployeeForm() {
     </Card>
     <Card title="Employee details">
       <ResourceState resource={roleOptions}>{options => <form className="stack company-form card-form" onSubmit={submit}>
-        <EmployeeFields errors={action.error?.fields} />
-        <SelectField label="Role" name="role" defaultValue="" required error={action.error?.fields.role}>
-          <option value="" disabled>{t('Select employee role')}</option>
-          {options.map(role => <option key={role.key} value={role.key}>{t(role.key)}</option>)}
-        </SelectField>
+        <EmployeeFields errors={action.error?.fields}>
+          <SelectField label="Role" name="role" defaultValue="" required error={action.error?.fields.role}>
+            <option value="" disabled>{t('Select employee role')}</option>
+            {options.map(role => <option key={role.key} value={role.key}>{t(role.key)}</option>)}
+          </SelectField>
+        </EmployeeFields>
         <div ref={passwordFields}><TemporaryPasswordFields errors={action.error?.fields} /></div>
         <p className="muted">{t('Share the temporary password privately. The employee must change it after signing in.')}</p>
         <ActionError error={action.error} />

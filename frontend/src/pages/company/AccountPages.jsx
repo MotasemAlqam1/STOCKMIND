@@ -70,7 +70,7 @@ export function CompanyProfile() {
   return <div className="stack page-stack">
     <PageHeader title="Profile" actions={<LinkButton to="/change-password" variant="secondary">{t('Change password')}</LinkButton>} />
     <Feedback message={saved && 'Profile saved.'} />
-    <ResourceState resource={resource}>{account => <>
+    <ResourceState resource={resource}>{account => <div className="chart-row management-profile-grid">
       <Card title="Account information"><Details items={[
         ['Email address', <bdi>{account.email}</bdi>], ['Role', t(account.role)], ['Company', account.company?.name],
       ]} /></Card>
@@ -79,6 +79,6 @@ export function CompanyProfile() {
         resource.refresh()
         return refreshUser()
       }} /></Card>
-    </>}</ResourceState>
+    </div>}</ResourceState>
   </div>
 }

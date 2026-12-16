@@ -1,7 +1,9 @@
+import api from './api'
 import { create, list, read, segment, update } from './operations'
 
 const category = id => `/categories/${segment(id)}`
 const part = id => `/parts/${segment(id)}`
+const partImage = id => '/api/company' + part(id) + '/image'
 const supplier = id => `/suppliers/${segment(id)}`
 const termList = id => `${supplier(id)}/parts`
 const term = (id, partId) => `${termList(id)}/${segment(partId)}`
@@ -20,6 +22,18 @@ export const parts = {
   create: payload => create('/parts', payload),
   get: (id, signal) => read(part(id), signal),
   update: (id, payload) => update(part(id), payload),
+  imageSource: record => {
+    const path = record?.image_url
+    if (!path) return null
+    const endpoint = partImage(record.id)
+    return path.startsWith(endpoint + '?v=') ? api.getUri({ url: path }) : null
+  },
+  uploadImage: (id, file) => {
+    const body = new FormData()
+    body.append('image', file)
+    return api.post(partImage(id), body).then(response => response.data.data)
+  },
+  removeImage: id => api.delete(partImage(id)).then(response => response.data.data),
   activate: id => update(`${part(id)}/activate`),
   deactivate: id => update(`${part(id)}/deactivate`),
   suppliers: (id, query, signal) => list(`${part(id)}/suppliers`, query, signal),

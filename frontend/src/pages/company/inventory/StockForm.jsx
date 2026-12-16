@@ -1,3 +1,4 @@
+import { partName } from '../../../utils/partPresentation.mjs'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ActionError, Button, Card, Details, Dialog, InputField, PageHeader, ResourceState, SelectField, Submit, TextareaField } from '../../../components/ui'
@@ -53,7 +54,7 @@ function Preview({ part, source, destination, quantity }) {
 }
 
 export function StockForm({ operation, storageKey }) {
-  const { t, number } = useLocale()
+  const { t, number, language } = useLocale()
   const navigate = useNavigate()
   const [part, setPart] = useState('')
   const [selectedPart, setSelectedPart] = useState(null)
@@ -195,7 +196,7 @@ export function StockForm({ operation, storageKey }) {
     {confirm && <Dialog title="Confirm stock transfer" busy={action.busy} onClose={() => setConfirm(false)}>
       <div className="dialog-body stack">
         <Details items={[
-          ['Part', <bdi>{selectedPart?.name}</bdi>], ['Quantity', number(confirm.quantity)],
+          ['Part', <bdi>{partName(selectedPart, language)}</bdi>], ['Quantity', number(confirm.quantity)],
           ['Source location', <bdi>{source.labels.join(' / ')}</bdi>], ['Destination location', <bdi>{destination.labels.join(' / ')}</bdi>],
         ]} />
         <div className="dialog-actions"><Button variant="secondary" onClick={() => setConfirm(false)} disabled={action.busy}>{t('Cancel')}</Button>

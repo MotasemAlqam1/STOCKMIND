@@ -11,7 +11,7 @@ import { CapacityDetails } from '../Usage'
 import { standardFilters, standardSorts } from './listOptions'
 
 export function OperationsList({ filters = standardFilters, sorts = standardSorts, defaultSort = sorts[0][0], ...props }) {
-  return <ListPage {...props} filters={filters} sorts={sorts} defaultSort={defaultSort} defaultDirection="asc" searchMinimum={2} />
+  return <ListPage toolbarFilter="is_active" {...props} filters={filters} sorts={sorts} defaultSort={defaultSort} defaultDirection="asc" searchMinimum={2} />
 }
 
 export function Identifier({ value }) {

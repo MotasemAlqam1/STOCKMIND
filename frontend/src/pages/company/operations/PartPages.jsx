@@ -1,23 +1,25 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Copy } from 'lucide-react'
 import { ActionError, Button, Card, Feedback, LinkButton, PageHeader, ResourceState } from '../../../components/ui'
 import { useLocale } from '../../../context/contexts'
 import { useResource } from '../../../hooks/useResource'
 import { categories, parts } from '../../../services/catalog'
+import { partName } from '../../../utils/partPresentation.mjs'
 import { partFields } from './fields'
-import { AddRecord, Capacity, Identifier, Lifecycle, OperationsList, RecordFacts, RecordLink } from './OperationsUI'
+import { AddRecord, Capacity, Identifier, Lifecycle, OperationsList, RecordFacts } from './OperationsUI'
 import { standardFilters, statusColumn } from './listOptions'
 import { RecordForm } from './RecordForm'
 import { RecordPicker } from './RecordPicker'
 import { PartSupplierLookup } from './SupplierTerms'
+import { PartImageEditor, PartPhoto } from './PartImage'
 
 const base = '/company/parts'
 const groups = [
-  { title: 'Basic information', fields: partFields.slice(0, 2) },
-  { title: 'Identification', fields: partFields.slice(2, 5) },
-  { title: 'Vehicle compatibility', fields: partFields.slice(5, 9) },
-  { title: 'Additional details', fields: partFields.slice(9) },
+  { title: 'Basic information', fields: partFields.slice(0, 3) },
+  { title: 'Identification', fields: partFields.slice(3, 6) },
+  { title: 'Vehicle compatibility', fields: partFields.slice(6, 10) },
+  { title: 'Additional details', fields: partFields.slice(10) },
 ]
 const categoryPicker = { loader: categories.list, get: categories.get }
 const filters = [...standardFilters,
@@ -37,6 +39,7 @@ function Vehicle({ row }) {
 }
 
 export function PartList() {
+  const { language } = useLocale()
   const labels = useRef(new Map())
   const list = useCallback(async (query, signal) => {
     const page = await parts.list(query, signal)
@@ -57,8 +60,10 @@ export function PartList() {
   return <OperationsList className="operation-parts-list" title="Auto parts" description="Manage part identification, vehicle compatibility, and catalog status." loader={list}
     actions={<AddRecord to={`${base}/new`}>Add part</AddRecord>} filters={filters} sorts={sorts} feedback={<Capacity kind="parts" />}
     columns={[
-      { label: 'Name', render: row => <div className="operation-part-name"><RecordLink to={`${base}/${row.id}`} record={row} />
-        <small className="operation-part-sku"><Identifier value={row.sku} /></small></div> },
+      { label: 'Name', wide: true, render: row => <div className="part-catalog-name">
+        <PartPhoto record={row} thumbnail />
+        <Link to={`${base}/${row.id}`} className="inline-link operation-inline"><bdi>{partName(row, language)}</bdi></Link>
+      </div> },
       { label: 'SKU', render: row => <Identifier value={row.sku} /> },
       { label: 'Category', render: row => <bdi>{row.categoryLabel ?? `#${row.category_id}`}</bdi> },
       { label: 'OEM number', render: row => <Identifier value={row.oem_number} /> },
@@ -74,23 +79,33 @@ export function PartForm() {
   const navigate = useNavigate()
   const record = useResource(parts.get, id, Boolean(id))
   const [revision, setRevision] = useState(0)
+  const [draft, setDraft] = useState(null)
+  useEffect(() => {
+    if (draft) return () => URL.revokeObjectURL(draft.url)
+  }, [draft])
+  const [savedPart, setSavedPart] = useState(null)
   const back = id ? `${base}/${id}` : base
-  const form = row => <RecordForm record={row} groups={groups} submitLabel={id ? 'Save changes' : 'Create part'}
-    pickers={{ category_id: { ...categoryPicker, activeOnly: !row || row.is_active } }}
-    supplementary={<p className="notice">{row ? <>{t('SKU is fixed')} <Identifier value={row.sku} /></> : t('Laravel generates the SKU when you create the part.')}</p>}
-    save={id ? payload => parts.update(id, payload) : parts.create} onCancel={() => navigate(back)}
-    onConflict={() => setRevision(value => value + 1)}
-    onSaved={saved => navigate(`${base}/${saved.id}`, { replace: true, state: { feedback: 'Part saved.' } })} />
+  const done = saved => navigate(`${base}/${saved.id}`, { replace: true, state: { feedback: 'Part saved.' } })
+  const form = row => <>
+    {!savedPart && <RecordForm record={row} groups={groups} submitLabel={id ? 'Save changes' : 'Create part'}
+      pickers={{ category_id: { ...categoryPicker, activeOnly: !row || row.is_active } }}
+      supplementary={<p className="notice">{row ? <>{t('SKU is fixed')} <Identifier value={row.sku} /></> : t('Laravel generates the SKU when you create the part.')}</p>}
+      save={id ? payload => parts.update(id, payload) : parts.create} onCancel={() => navigate(back)}
+      onConflict={() => setRevision(value => value + 1)}
+      onSaved={saved => { if (draft) setSavedPart(saved); else done(saved) }} />}
+    <PartImageEditor record={savedPart ?? row} draft={draft} setDraft={setDraft} afterCreate={Boolean(savedPart)} done={done} />
+  </>
 
   return <div className="stack page-stack operation-editor-page">
-    <PageHeader title={id ? 'Edit part' : 'Add part'} back={back} backLabel={id ? 'Back to part' : undefined} />
-    {!id && <Capacity kind="parts" revision={revision} />}
+    <PageHeader title={savedPart ? 'Product image' : id ? 'Edit part' : 'Add part'} back={savedPart ? `${base}/${savedPart.id}` : back}
+      backLabel={id || savedPart ? 'Back to part' : undefined} />
+    {!id && !savedPart && <Capacity kind="parts" revision={revision} />}
     {id ? <ResourceState resource={record}>{form}</ResourceState> : form()}
   </div>
 }
 
 function PartRecord({ row, basePath, showSuppliers, refresh, revision, refreshUsage, feedback, setFeedback }) {
-  const { t } = useLocale()
+  const { t, language } = useLocale()
   const category = useResource(categories.get, row.category_id)
   const [copyError, setCopyError] = useState(false)
 
@@ -105,7 +120,7 @@ function PartRecord({ row, basePath, showSuppliers, refresh, revision, refreshUs
   }
 
   return <>
-    <PageHeader title={<bdi>{row.name}</bdi>} description="Part details" back={base}
+    <PageHeader title={<bdi>{partName(row, language)}</bdi>} description="Part details" back={base}
       actions={<><LinkButton to={`/company/inventory?part_id=${row.id}`} variant="secondary">{t('View stock')}</LinkButton>
         <LinkButton to={`${basePath}/edit`} variant="secondary">{t('Edit part')}</LinkButton>
         <Lifecycle record={row} reason="Positive stock, open purchase orders, and draft shipments can block deactivation."
@@ -114,11 +129,15 @@ function PartRecord({ row, basePath, showSuppliers, refresh, revision, refreshUs
     <Feedback message={feedback} />
     <Card title="Part information" actions={<Button variant="secondary" onClick={() => void copySku()}><Copy size={16} aria-hidden="true" />{t('Copy SKU')}</Button>}>
       <ActionError error={copyError ? { message: 'Could not copy the SKU. Select and copy it manually.' } : null} />
-      <RecordFacts record={row} items={[
-        ['SKU', <Identifier value={row.sku} />], ['Category', <bdi>{category.data?.name ?? `#${row.category_id}`}</bdi>],
-        ['OEM number', <Identifier value={row.oem_number} />], ['Barcode', <Identifier value={row.barcode} />],
-        ['Manufacturer', row.manufacturer], ['Vehicle compatibility', <Vehicle row={row} />], ['Description', row.description],
-      ]} />
+      <div className="part-image-layout part-media-details card-form">
+        <PartPhoto record={row} />
+        <RecordFacts record={row} items={[
+          ['Primary name', <bdi>{row.name}</bdi>], ['Arabic name (optional)', row.name_ar && <bdi>{row.name_ar}</bdi>],
+          ['SKU', <Identifier value={row.sku} />], ['Category', <bdi>{category.data?.name ?? `#${row.category_id}`}</bdi>],
+          ['OEM number', <Identifier value={row.oem_number} />], ['Barcode', <Identifier value={row.barcode} />],
+          ['Manufacturer', row.manufacturer], ['Vehicle compatibility', <Vehicle row={row} />], ['Description', row.description],
+        ]} />
+      </div>
       {category.data?.is_active === false && <p className="notice operation-inset">{t('Activate the category before activating this part.')}</p>}
     </Card>
     <Capacity kind="parts" revision={revision} />

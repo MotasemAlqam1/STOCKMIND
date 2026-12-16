@@ -1,0 +1,39 @@
+.date-range-form.range-form {
+  display: block;
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+.date-range-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+.dashboard-range .date-range-controls {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+.date-range-controls .field { min-inline-size: 0; }
+.date-range-controls :is(input, button) { min-block-size: var(--control-height); }
+.date-range-controls input { min-inline-size: 0; padding-inline: var(--space-2); }
+.date-range-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.date-range-feedback:not(:empty) {
+  margin-block-start: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 2px solid var(--danger);
+  border-radius: 4px;
+  color: var(--danger);
+  background: var(--danger-soft);
+  font-size: var(--type-caption);
+  overflow-wrap: anywhere;
+}
+.date-range-feedback p + p { margin-block-start: var(--space-1); }
+.date-range-feedback strong { margin-inline-end: var(--space-1); }
+.list-date-range { margin: 0 var(--space-4) var(--space-3); max-inline-size: 44rem; }
+
+@container (max-width: 35rem) {
+  .date-range-controls, .dashboard-range .date-range-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .date-range-controls .range-icon { display: none; }
+  .date-range-actions { grid-column: 1 / -1; }
+}

@@ -13,7 +13,7 @@ import { PaymentTotals } from './Directory'
 
 export function SubscriptionsList() {
   const { t, date, currency } = useLocale()
-  return <ListPage title="Subscriptions" description="Review purchased plans, renewals, and access periods."
+  return <ListPage title="Subscriptions" toolbarFilter="status" dateMode="calendar" description="Review purchased plans, renewals, and access periods."
     loader={subscriptions.list} actions={<LinkButton to="/platform/subscriptions/new"><Plus size={18} />{t('New subscription')}</LinkButton>}
     filters={[{ key: 'search' }, { key: 'company_id', label: 'Company ID' }, { key: 'plan_id', label: 'Plan ID' },
       { key: 'status', label: 'Stored status', options: subscriptionStatuses },
@@ -21,10 +21,10 @@ export function SubscriptionsList() {
       { key: 'from', label: 'Expires from', type: 'date' }, { key: 'to', label: 'Expires to', type: 'date' }]}
     sorts={[[ 'created_at', 'Created at' ], ['id', 'ID'], ['expires_at', 'Expires at'], ['status', 'Stored status'], ['price', 'Price']]}
     columns={[
-      { label: 'Company', render: row => <div className="cell-stack"><Link className="row-link" to={'/platform/subscriptions/' + row.id}>{row.company?.name ?? '#' + row.company_id}</Link><small>#{row.id}</small></div> },
-      { label: 'Plan', render: row => row.plan_snapshot?.name ?? row.plan?.name },
+      { label: 'Company', wide: true, render: row => <div className="cell-stack"><Link className="row-link" to={'/platform/subscriptions/' + row.id}><bdi>{row.company?.name ?? '#' + row.company_id}</bdi></Link><small><bdi>#{row.id}</bdi></small></div> },
+      { label: 'Plan', wide: true, render: row => <bdi>{row.plan_snapshot?.name ?? row.plan?.name}</bdi> },
       { label: 'Billing cycle', render: row => t(row.billing_cycle) },
-      { label: 'Price', render: row => <bdi>{currency(row.price, row.currency)}</bdi> },
+      { label: 'Price', align: 'end', render: row => <bdi>{currency(row.price, row.currency)}</bdi> },
       { label: 'Stored status', render: row => <Badge value={row.status} /> },
       { label: 'Effective status', render: row => <Badge value={row.effective_status} /> },
       { label: 'Activation method', render: row => row.activation_method ? t(row.activation_method) : '—' },
@@ -56,7 +56,8 @@ export function SubscriptionDetails() {
     })
   }
 
-  return <div className="stack page-stack">
+  return <div className="stack page-stack management-page">
+    {!resource.data && <PageHeader title="Subscription information" back="/platform/subscriptions" />}
     <Feedback message={feedback} />
     <ResourceState resource={resource}>{({ data: item, payments_by_currency: paymentTotals }) => {
       const pending = item.status === 'pending' && item.effective_status !== 'cancelled'
@@ -176,7 +177,7 @@ export function SubscriptionEditor() {
   const { id } = useParams()
   const { t } = useLocale()
   const resource = useResource(subscriptions.get, id, Boolean(id))
-  return <div className="stack page-stack">
+  return <div className="stack page-stack management-page">
     <PageHeader title={id ? 'Renew subscription' : 'New subscription'} back="/platform/subscriptions" />
     {id ? <ResourceState resource={resource}>{({ data }) => data.effective_status === 'expired' && data.company?.status === 'active'
       ? <SubscriptionForm source={data} /> : <p className="notice">{t('Only expired subscriptions for active companies can be renewed.')}</p>}</ResourceState>

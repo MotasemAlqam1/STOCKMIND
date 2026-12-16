@@ -52,6 +52,7 @@ export const companyArabic = {
   'Your company subscription requires review.': 'يحتاج اشتراك شركتك إلى المراجعة.',
   'Overlapping subscriptions require review.': 'تحتاج الاشتراكات المتداخلة إلى المراجعة.',
   'Company operations are available.': 'عمليات الشركة متاحة.',
+  'Go to Dashboard': 'الانتقال إلى لوحة التحكم',
   'Company operations are unavailable.': 'عمليات الشركة غير متاحة.',
   'Your employee workspace will be available in a later milestone.': 'ستتوفر مساحة عمل الموظف في مرحلة لاحقة.',
   'Refresh status': 'تحديث الحالة',

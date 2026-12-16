@@ -78,7 +78,7 @@ export default function CompanyWorkspace() {
       <Route path="subscriptions/:id" element={<SubscriptionDetail />} />
       <Route path="payments" element={<CompanyPayments />} />
       <Route path="payments/:id" element={<CompanyPaymentDetail />} />
-      <Route path="notifications" element={<NotificationInbox notifications={notifications} intelligenceAlerts
+      <Route path="notifications" element={<NotificationInbox notifications={notifications} toolbarFilter="read" intelligenceAlerts
         description="Review messages addressed to your company account."
         markAllDescription="This marks all notifications in your company account as read." />} />
       <Route path="profile" element={<CompanyProfile />} />

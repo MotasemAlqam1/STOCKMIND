@@ -1,0 +1,36 @@
+﻿.workspace-content:has(> .company-dashboard) { max-inline-size: 1512px; }
+.workspace .company-dashboard .stat-card { min-block-size: 96px; }
+.company-dashboard .chart-plot { block-size: 208px; }
+.company-dashboard .employee-chart-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3);
+  color: var(--body);
+  font-size: var(--type-caption);
+}
+.company-dashboard .employee-chart-key li { display: flex; gap: var(--space-2); align-items: center; }
+.company-dashboard .employee-chart-key span { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--chart-1); }
+.company-dashboard .employee-chart-key li + li span { background: var(--chart-3); }
+.company-dashboard .company-dashboard-charts { align-items: start; }
+.company-dashboard .dashboard-activity,
+.company-dashboard .company-usage-grid { gap: var(--dashboard-gap); }
+.company-dashboard .subscription-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2);
+}
+.company-dashboard .subscription-overview > strong { overflow-wrap: anywhere; }
+.company-dashboard .subscription-overview > .muted { grid-column: 1 / -1; }
+.company-dashboard .preview-list { max-block-size: none; overflow: visible; }
+.company-dashboard .preview-list li:last-child { border-block-end: 0; }
+.company-dashboard .preview-list li > strong { overflow-wrap: anywhere; }
+.company-dashboard .table-scroll [data-align="end"] { text-align: end; }
+.company-dashboard .table-scroll td:first-child { overflow-wrap: anywhere; }
+
+@media (max-width: 960px) {
+  .company-dashboard .company-dashboard-charts { grid-template-columns: minmax(0, 1fr); }
+}

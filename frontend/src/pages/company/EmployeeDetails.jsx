@@ -98,7 +98,7 @@ export function EmployeeDetails() {
     })
   }
 
-  return <div className="stack page-stack">
+  return <div className="stack page-stack employee-details-page">
     <Feedback message={feedback} />
     <ResourceState resource={resource}>{record => <>
       <PageHeader title={record.name} back="/company/employees" actions={<>

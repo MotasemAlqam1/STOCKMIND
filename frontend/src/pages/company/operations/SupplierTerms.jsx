@@ -1,3 +1,4 @@
+import { partName } from '../../../utils/partPresentation.mjs'
 import { useCallback } from 'react'
 import { Link } from 'react-router'
 import { Badge } from '../../../components/ui'
@@ -32,7 +33,7 @@ function termsColumns(number) {
 }
 
 export function SupplierPartManagement({ supplier }) {
-  const { t, number } = useLocale()
+  const { t, number, language } = useLocale()
   const list = useCallback((query, signal) => supplierParts.list(supplier.id, query, signal), [supplier.id])
   const get = useCallback((partId, signal) => supplierParts.get(supplier.id, partId, signal), [supplier.id])
   return <MetadataRecords config={{
@@ -46,15 +47,15 @@ export function SupplierPartManagement({ supplier }) {
     notice: !supplier.is_active && 'Activate the supplier before adding or activating relationships.',
     recordNotice: row => !supplier.is_active || row.part?.is_active === false ? 'Activate the supplier and part before activating this relationship.' : '',
     pickers: { part_id: partPicker }, sorts: termsSorts,
-    subject: row => row.part?.name ?? `#${row.part_id}`,
+    subject: row => partName(row.part, language) ?? `#${row.part_id}`,
     columns: open => [
       { label: 'Part', render: row => <button type="button" className="inline-link operation-inline" onClick={() => open(row.part_id)}>
-        <bdi>{row.part?.name ?? `#${row.part_id}`}</bdi></button> },
+        <bdi>{partName(row.part, language) ?? `#${row.part_id}`}</bdi></button> },
       { label: 'SKU', render: row => <Identifier value={row.part?.sku} /> }, ...termsColumns(number),
     ],
     items: row => [
       ['Supplier', <bdi>{supplier.name}</bdi>], ['Supplier status', <Badge value={supplier.is_active ? 'active' : 'inactive'} />],
-      ['Part', row.part ? <Link to={`/company/parts/${row.part_id}`} className="inline-link"><bdi>{row.part.name}</bdi></Link> : <Identifier value={row.part_id} />],
+      ['Part', row.part ? <Link to={`/company/parts/${row.part_id}`} className="inline-link"><bdi>{partName(row.part, language)}</bdi></Link> : <Identifier value={row.part_id} />],
       ['SKU', <Identifier value={row.part?.sku} />], ['Unit cost', <Cost row={row} />],
       ['Lead time (days)', number(row.lead_time_days)], ['Minimum order quantity', number(row.minimum_order_quantity)],
       ['Procurement eligibility', t(row.is_procurement_eligible ? 'Eligible' : 'Ineligible')],

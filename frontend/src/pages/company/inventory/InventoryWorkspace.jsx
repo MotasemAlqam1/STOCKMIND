@@ -1,6 +1,7 @@
+import { partName } from '../../../utils/partPresentation.mjs'
 import { Link, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
 import { ListPage } from '../../../components/ListPage'
-import { Card, Details, LinkButton, PageHeader, ResourceState, InputField } from '../../../components/ui'
+import { Card, Details, LinkButton, PageHeader, ResourceState } from '../../../components/ui'
 import { useAuth, useLocale } from '../../../context/contexts'
 import { useResource } from '../../../hooks/useResource'
 import { balanceFilters, inventory } from '../../../services/inventory'
@@ -13,17 +14,16 @@ const scope = [{ key: 'warehouse_id', label: 'Warehouse ID', type: 'text' },
   { key: 'shelf_id', label: 'Shelf ID', type: 'text' }, { key: 'part_id', label: 'Part ID', type: 'text' }]
 const filters = [...scope, { key: 'include_zero', label: 'Zero balances', options: [{ value: '1', label: 'Include zero balances' }] }]
 const historyFilters = [...scope, { key: 'movement_type', label: 'Movement type', options: Object.entries(movementTypes).map(([value, label]) => ({ value, label })) },
-  ...[['since', 'From (UTC)'], ['until', 'Before (UTC)']].map(([key, label]) => ({
-    key, render: (value, change) => <InputField label={label} name={key} type="datetime-local" dir="ltr"
-      value={value.slice(0, 16)} onChange={event => change(event.target.value ? event.target.value + ':00Z' : '')} />,
-  }))]
+  { key: 'since', label: 'From (UTC)', type: 'datetime-local' },
+  { key: 'until', label: 'Before (UTC)', type: 'datetime-local' }]
 
 function ShelfLabel({ shelf }) {
   return shelf ? <bdi>{shelf.warehouse?.name} / {shelf.floor?.name} / {shelf.code}</bdi> : '—'
 }
 
 function PartLabel({ part }) {
-  return <span className="cell-stack"><bdi>{part.name}</bdi><Identifier value={part.sku} /></span>
+  const { language } = useLocale()
+  return <span className="cell-stack"><bdi>{partName(part, language)}</bdi><span className="inventory-part-id"><Identifier value={part.sku} /></span></span>
 }
 
 function InventorySummary() {
@@ -31,7 +31,7 @@ function InventorySummary() {
   const [params] = useSearchParams()
   const query = new URLSearchParams([...params].filter(([name, value]) => balanceFilters.includes(name) && value))
   const resource = useResource(inventory.summary, query.toString())
-  return <Card title="Stock summary">
+  return <Card title="Stock summary" className="inventory-summary">
     <ResourceState resource={resource} compact>{summary => <Details items={[
       ['Units on hand', number(BigInt(summary.units_on_hand))], ['Balance rows', number(BigInt(summary.balance_count))],
       ['Positive balances', number(BigInt(summary.positive_balance_count))], ['Distinct parts', number(BigInt(summary.distinct_part_count))],
@@ -41,14 +41,15 @@ function InventorySummary() {
 
 function Balances() {
   const { t, number } = useLocale()
-  return <ListPage title="Inventory" loader={inventory.list} filters={filters} feedback={<InventorySummary />}
+  return <ListPage title="Inventory" toolbarFilter="warehouse_id" loader={inventory.list} filters={filters} feedback={<InventorySummary />}
     defaultSort="id" defaultDirection="asc" sorts={[[ 'id', 'ID'], ['quantity', 'Quantity'], ['updated_at', 'Updated at']]}
     actions={<><LinkButton to={base + '/movements'} variant="secondary">{t('Movement history')}</LinkButton>
-      {Object.entries(operations).map(([key, label]) => <LinkButton key={key} to={base + '/stock/' + key}>{t(label)}</LinkButton>)}</>}
+      {Object.entries(operations).map(([key, label]) => <LinkButton key={key} to={base + '/stock/' + key}
+        variant={key === 'receipt' ? 'primary' : 'secondary'}>{t(label)}</LinkButton>)}</>}
     columns={[
-      { label: 'Part', render: row => <Link to={base + '/' + row.id} className="inline-link"><PartLabel part={row.part} /></Link> },
-      { label: 'Shelf', render: row => <ShelfLabel shelf={row.shelf} /> },
-      { label: 'Units on hand', render: row => number(row.quantity) },
+      { label: 'Part', wide: true, render: row => <Link to={base + '/' + row.id} className="inline-link"><PartLabel part={row.part} /></Link> },
+      { label: 'Shelf', wide: true, render: row => <ShelfLabel shelf={row.shelf} /> },
+      { label: 'Units on hand', align: 'end', render: row => number(row.quantity) },
     ]} />
 }
 
@@ -70,15 +71,15 @@ function BalanceDetails() {
 
 function History() {
   const { t, number, date } = useLocale()
-  return <ListPage title="Movement history" loader={inventory.movements} filters={historyFilters}
+  return <ListPage title="Movement history" toolbarFilter="movement_type" dateMode="timestamp" emptyTitle="No stock movements yet" loader={inventory.movements} filters={historyFilters}
     defaultSort="occurred_at" sorts={[[ 'occurred_at', 'Occurred at'], ['id', 'ID']]}
     actions={<LinkButton variant="secondary" to={base}>{t('Inventory')}</LinkButton>}
     columns={[
       { label: 'Movement type', render: row => <Link className="inline-link" to={base + '/movements/' + row.id}>{t(movementTypes[row.movement_type])} <Identifier value={'#' + row.id} /></Link> },
-      { label: 'Part', render: row => <PartLabel part={row.part} /> },
-      { label: 'Source shelf', render: row => <ShelfLabel shelf={row.from_shelf} /> },
-      { label: 'Destination shelf', render: row => <ShelfLabel shelf={row.to_shelf} /> },
-      { label: 'Quantity', render: row => number(row.quantity) },
+      { label: 'Part', wide: true, render: row => <PartLabel part={row.part} /> },
+      { label: 'Source shelf', wide: true, render: row => <ShelfLabel shelf={row.from_shelf} /> },
+      { label: 'Destination shelf', wide: true, render: row => <ShelfLabel shelf={row.to_shelf} /> },
+      { label: 'Quantity', align: 'end', render: row => number(row.quantity) },
       { label: 'Occurred at', render: row => date(row.occurred_at, true) },
     ]} />
 }

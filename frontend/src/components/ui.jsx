@@ -112,16 +112,30 @@ export function Loading({ compact = false }) {
   </div>
 }
 
-export function Empty({ title = 'No records found', detail }) {
+export function Empty({ title = 'No records found', detail, icon: Icon = Inbox, action }) {
   const { t } = useLocale()
-  return <div className="empty"><span className="empty-icon"><Inbox size={22} /></span><strong>{t(title)}</strong>{detail && <span>{t(detail)}</span>}</div>
+  return <div className="empty"><span className="empty-icon"><Icon size={22} aria-hidden="true" /></span>
+    <strong>{t(title)}</strong>{detail && <span>{t(detail)}</span>}{action}</div>
+}
+
+export function ResourceError({ error, onRetry }) {
+  const { t } = useLocale()
+  const [cleared, setCleared] = useState(null)
+  const retryAt = error?.retryAt
+  useEffect(() => {
+    if (!retryAt) return
+    const timer = setTimeout(() => setCleared(retryAt), Math.max(0, retryAt - Date.now()))
+    return () => clearTimeout(timer)
+  }, [retryAt])
+  const safeRetry = onRetry && (!error.status || error.status === 429 || error.status >= 500)
+  return <div className="resource-error"><ActionError error={error} />
+    {safeRetry && <Button variant="secondary" disabled={Boolean(retryAt && cleared !== retryAt)} onClick={onRetry}>{t('Retry')}</Button>}
+  </div>
 }
 
 export function ResourceState({ resource, children, compact = false }) {
-  const { t } = useLocale()
   if (resource.loading) return <Loading compact={compact} />
-  if (resource.error) return <div className="resource-error"><ActionError error={resource.error} />
-    <Button variant="secondary" onClick={resource.refresh}>{t('Retry')}</Button></div>
+  if (resource.error) return <ResourceError error={resource.error} onRetry={resource.refresh} />
   return resource.data == null ? null : children(resource.data)
 }
 
@@ -134,8 +148,8 @@ export function DataTable({ columns, rows }) {
   const { t } = useLocale()
   if (!rows.length) return <Empty />
   return <div className="table-scroll" tabIndex={0} role="region" aria-label={t('Results table')}>
-    <table><thead><tr>{columns.map(column => <th key={column.label} scope="col">{t(column.label)}</th>)}</tr></thead>
-      <tbody>{rows.map(row => <tr key={row.id}>{columns.map(column => <td key={column.label}>{column.render(row)}</td>)}</tr>)}</tbody>
+    <table><thead><tr>{columns.map(column => <th key={column.label} scope="col" data-align={column.align} data-wide={column.wide || undefined}>{t(column.label)}</th>)}</tr></thead>
+      <tbody>{rows.map(row => <tr key={row.id}>{columns.map(column => <td key={column.label} data-align={column.align} data-wide={column.wide || undefined}>{column.render(row)}</td>)}</tr>)}</tbody>
     </table>
   </div>
 }

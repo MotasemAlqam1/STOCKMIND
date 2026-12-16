@@ -67,21 +67,21 @@ export default function ProfilePage() {
   const [updated, setUpdated] = useState(null)
   const resource = useResource(profile.get)
 
-  return <div className="stack page-stack">
+  return <div className="stack page-stack management-page">
     <PageHeader title="Profile" description="Manage your account details and password." />
     <Feedback message={saved} />
     <ResourceState resource={resource}>{initial => {
       const account = updated ?? initial
-      return <>
-      <PersonalForm account={account} updated={value => { setUpdated(value); setSaved('Profile saved.'); void refreshUser() }} />
-      <div className="chart-row profile-grid">
+      return <div className="chart-row management-profile-grid">
+        <div className="stack">
+          <PersonalForm account={account} updated={value => { setUpdated(value); setSaved('Profile saved.'); void refreshUser() }} />
+          <ChangePassword />
+        </div>
         <Card title="Account information"><Details items={[
           ['Account status', <Badge value={account.is_active ? 'active' : 'inactive'} />],
           ['Email verified at', date(account.email_verified_at)],
         ]} /></Card>
-        <ChangePassword />
       </div>
-      </>
     }}</ResourceState>
   </div>
 }

@@ -15,15 +15,15 @@ const limits = [['warehouse_limit', 'Warehouse limit'], ['employee_limit', 'Empl
 export function PlansList() {
   const { t, currency, number } = useLocale()
   const columns = [
-    { label: 'Plan', render: row => <div className="cell-stack"><Link className="row-link" to={'/platform/plans/' + row.id + '/edit'}>{row.name}</Link>{row.description && <small>{row.description}</small>}</div> },
-    { label: 'Monthly price', render: row => <bdi>{currency(row.monthly_price, row.currency)}</bdi> },
-    { label: 'Annual price', render: row => <bdi>{currency(row.annual_price, row.currency)}</bdi> },
-    ...limits.map(([key, label]) => ({ label, render: row => row[key] == null ? t('Unlimited') : number(row[key]) })),
+    { label: 'Plan', wide: true, render: row => <div className="cell-stack"><Link className="row-link" to={'/platform/plans/' + row.id + '/edit'}><bdi>{row.name}</bdi></Link>{row.description && <small>{row.description}</small>}</div> },
+    { label: 'Monthly price', align: 'end', render: row => <bdi>{currency(row.monthly_price, row.currency)}</bdi> },
+    { label: 'Annual price', align: 'end', render: row => <bdi>{currency(row.annual_price, row.currency)}</bdi> },
+    ...limits.map(([key, label]) => ({ label, align: 'end', render: row => row[key] == null ? t('Unlimited') : number(row[key]) })),
     { label: 'Forecasting', render: row => t(row.has_forecasting ? 'Yes' : 'No') },
     { label: 'AI chatbot', render: row => t(row.has_ai_chatbot ? 'Yes' : 'No') },
     { label: 'Status', render: row => <Badge value={row.is_active ? 'active' : 'inactive'} /> },
   ]
-  return <ListPage title="Plans" description="Manage pricing, limits, and availability for new subscriptions."
+  return <ListPage title="Plans" toolbarFilter="is_active" description="Manage pricing, limits, and availability for new subscriptions."
     actions={<LinkButton to="/platform/plans/new"><Plus size={18} />{t('New plan')}</LinkButton>}
     loader={plans.list} columns={columns}
     filters={[{ key: 'search' }, { key: 'currency', label: 'Currency', options: currencies }, { key: 'is_active', label: 'Status', options: flags }]}
@@ -101,10 +101,11 @@ export function PlanEditor() {
     })
   }
 
-  return <div className="stack page-stack">
+  return <div className="stack page-stack management-page">
+    {id && !resource.data && <PageHeader title="Plan information" back="/platform/plans" />}
     <Feedback message={success} />
     {id ? <ResourceState resource={resource}>{({ data: plan }) => <>
-      <PageHeader title={plan.name} back="/platform/plans" actions={<><Badge value={plan.is_active ? 'active' : 'inactive'} />
+      <PageHeader title={<bdi>{plan.name}</bdi>} back="/platform/plans" actions={<><Badge value={plan.is_active ? 'active' : 'inactive'} />
         <Button variant={plan.is_active ? 'danger' : 'primary'} onClick={() => open(plan)}>{t(plan.is_active ? 'Deactivate' : 'Activate')}</Button></>} />
       <PlanForm plan={plan} afterSave={() => { setSuccess('Plan saved.'); resource.refresh() }} />
     </>}</ResourceState> : <>

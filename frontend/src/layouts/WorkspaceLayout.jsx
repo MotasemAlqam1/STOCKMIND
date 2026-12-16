@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Bell, ChevronDown, ChevronLeft, LogOut, Menu, Settings } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth, useLocale } from '../context/contexts'
@@ -8,14 +8,19 @@ import { intelligenceAlertType } from '../services/intelligence'
 import { ActionError, Brand, Button, Dialog, Empty, IconButton, ResourceState } from '../components/ui'
 import { PreferencesControls } from '../components/PreferencesControls'
 import './workspace.css'
+import './platform-management.css'
+import './company-management.css'
 
 function Navigation({ sections, base, label, onNavigate, compact }) {
   const { t } = useLocale()
   return <nav className="side-nav" aria-label={t(label)}>
-    {sections.map(([path, label, Icon]) => <NavLink key={path} to={path.startsWith('/') ? path : base + '/' + path} onClick={onNavigate}
-      title={compact ? t(label) : undefined} aria-label={t(label)}>
-      <Icon size={19} aria-hidden="true" /><span>{t(label)}</span>
-    </NavLink>)}
+    {sections.map(([path, label, Icon, group], index) => <Fragment key={path}>
+      {!compact && group && group !== sections[index - 1]?.[3] && <span className="side-nav-group">{t(group)}</span>}
+      <NavLink to={path.startsWith('/') ? path : base + '/' + path} onClick={onNavigate}
+        title={compact ? t(label) : undefined} aria-label={t(label)}>
+        <Icon size={19} aria-hidden="true" /><span>{t(label)}</span>
+      </NavLink>
+    </Fragment>)}
   </nav>
 }
 
@@ -42,7 +47,7 @@ function NotificationPreview({ count, revision, notifications, base }) {
   </details>
 }
 
-export function WorkspaceLayout({ base, label, area, navLabel, sections, notifications, home = base + '/dashboard', companyName }) {
+export function WorkspaceLayout({ base, label, navLabel, sections, notifications, home = base + '/dashboard' }) {
   const { user, logout } = useAuth()
   const { t } = useLocale()
   const action = useAction()
@@ -52,17 +57,21 @@ export function WorkspaceLayout({ base, label, area, navLabel, sections, notific
   const [revision, setRevision] = useState(0)
   const unread = useResource(notifications.count, '', true, revision)
   const refreshUnread = () => setRevision(value => value + 1)
-  const section = sections.find(([path]) => location.pathname.split('/')[2] === path)
   const initials = user?.name?.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase() ?? ''
+  const platform = base === '/platform'
+  const companyManagement = base === '/company' && !/^\/company\/dashboard\/?$/i.test(location.pathname)
 
-  return <div className={'platform-shell' + (collapsed ? ' rail' : '')}>
+  return <div className={'platform-shell' + (platform ? ' platform-admin-shell' : '') + (collapsed ? ' rail' : '')}>
     <a href="#workspace-content" className="skip-link">{t('Skip to content')}</a>
     <aside className="sidebar">
       <div className="sidebar-top"><Link to={home} aria-label="STOCKMIND"><Brand /></Link>
-        <IconButton title={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')} onClick={() => setCollapsed(value => !value)}>
+        <IconButton title={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')} aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>
           <ChevronLeft size={18} className="directional rail-arrow" />
         </IconButton></div>
-      <div className="sidebar-label">{t(label)}</div>
+      {platform ? <div className="sidebar-account">
+        <span className="avatar" aria-hidden="true">{initials}</span>
+        <div><strong><bdi>{user?.name}</bdi></strong><small>{t(user?.role)}</small></div>
+      </div> : <div className="sidebar-label">{t(label)}</div>}
       <Navigation sections={sections} base={base} label={navLabel} compact={collapsed} />
     </aside>
     {drawerFor === location.key && <Dialog title="Navigation" onClose={() => setDrawerFor(null)}>
@@ -70,16 +79,17 @@ export function WorkspaceLayout({ base, label, area, navLabel, sections, notific
     </Dialog>}
     <div className="workspace">
       <header className="topbar">
-        <div className="topbar-title"><span className="mobile-menu"><IconButton title={t('Open navigation')} onClick={() => setDrawerFor(location.key)}><Menu size={22} /></IconButton></span>
-          <span className="topbar-section">{companyName ? t(section?.[1] ?? label) : t(area)}</span><span aria-hidden="true" className="topbar-slash">/</span>
-          <strong>{companyName ? <bdi>{companyName}</bdi> : t(section?.[1] ?? label)}</strong>
-        </div>
+        <span className="mobile-menu">
+          <IconButton title={t('Open navigation')} aria-haspopup="dialog" aria-expanded={drawerFor === location.key} onClick={() => setDrawerFor(location.key)}>
+            <Menu size={22} />
+          </IconButton>
+        </span>
         <div className="topbar-actions">
           <PreferencesControls />
           <NotificationPreview key={location.key} count={unread.data} revision={revision} notifications={notifications} base={base} />
           <details className="dropdown account-menu">
             <summary className="account-trigger" aria-label={t('Account menu')}>
-              <span className="avatar">{initials}</span><span className="account-name"><strong>{user?.name}</strong><small>{t(user?.role)}</small></span>
+              <span className="avatar" aria-hidden="true">{initials}</span><span className="account-name"><strong><bdi>{user?.name}</bdi></strong><small>{t(user?.role)}</small></span>
               <ChevronDown size={15} aria-hidden="true" />
             </summary>
             <div className="dropdown-panel">
@@ -89,7 +99,7 @@ export function WorkspaceLayout({ base, label, area, navLabel, sections, notific
           </details>
         </div>
       </header>
-      <main id="workspace-content" className="workspace-content">
+      <main id="workspace-content" className={companyManagement ? 'workspace-content management-page company-management' : 'workspace-content'} tabIndex={-1}>
         <ActionError error={action.error} />
         <Outlet context={{ refreshUnread }} />
       </main>

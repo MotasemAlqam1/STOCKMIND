@@ -29,6 +29,6 @@ export function CompanyLayout() {
   const { user, companyStatus } = useAuth()
   const allowed = companyStatus.data?.operations_allowed
   return <WorkspaceLayout key={user.id} base="/company" label="Company administration" navLabel="Company navigation"
-    companyName={user.company?.name} area="Company" home={allowed ? '/company/dashboard' : '/account-status'}
+    home={allowed ? '/company/dashboard' : '/account-status'}
     notifications={notifications} sections={allowed ? [...operational, ...account] : account} />
 }

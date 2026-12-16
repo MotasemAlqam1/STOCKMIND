@@ -1,3 +1,4 @@
+import { partName } from '../../../utils/partPresentation.mjs'
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Badge, Card, DataTable, Details, Empty, LinkButton, ResourceState, SelectField } from '../../../components/ui'
@@ -27,8 +28,9 @@ export function IntelligenceResult({ resource, children }) {
 }
 
 export function DemandSummary({ data }) {
-  const { t } = useLocale()
-  return <Card title={t('Analysis for {part}', { part: data.part_name })}>
+  const { t, language } = useLocale()
+  const name = partName({ name: data.part_name, name_ar: data.part_name_ar }, language)
+  return <Card title={t('Analysis for {part}', { part: name })}>
     <div className="insight-content stack">
       <div className="insight-status"><Badge value={data.sufficiency} /><Classification value={data.classification} />
         {data.stockout && <Badge value="No stock on hand" />}</div>
@@ -138,7 +140,11 @@ function Forecast({ data }) {
     {evaluation && <Card title="Chronological backtest">
       <div className="insight-content stack">
         <Details items={[
-          ['Evaluation period (UTC)', <bdi dir="ltr">{evaluation.since} → {evaluation.until}</bdi>],
+          ['Evaluation period (UTC)', <bdi dir="ltr">
+            <time className="whitespace-nowrap" dateTime={evaluation.since}>{evaluation.since}</time>
+            {' → '}
+            <time className="whitespace-nowrap" dateTime={evaluation.until}>{evaluation.until}</time>
+          </bdi>],
           ['Evaluated days', evaluation.evaluated_days], ['Skipped days', evaluation.skipped_days],
           ['Observed units', <IntelligenceValue value={evaluation.actual_units} />],
           ['MAE (units)', evaluation.mae == null ? t(evaluation.mae_reason) : <IntelligenceValue value={evaluation.mae} />],

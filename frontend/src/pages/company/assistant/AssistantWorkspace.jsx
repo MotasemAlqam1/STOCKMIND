@@ -86,7 +86,7 @@ function Turn({ turn }) {
         <strong>{t('AI assistant')}</strong>
         <Badge value={turn.outcome} />
       </div>
-      <p lang={turn.locale === 'ar' ? 'ar' : 'en'} dir={turn.locale === 'ar' ? 'rtl' : 'ltr'}>{turn.answer}</p>
+      <p className="assistant-answer" lang={turn.locale === 'ar' ? 'ar' : 'en'} dir={turn.locale === 'ar' ? 'rtl' : 'ltr'}>{turn.answer}</p>
       {(facts.length > 0 || Array.isArray(proposals) && proposals.length > 0) && <details className="assistant-facts">
         <summary>{t('Verified facts')}</summary>
         {facts.length > 0 && <Details items={facts.map(({ key, value }) => [factLabels[key], <FactValue value={value} />])} />}

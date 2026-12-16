@@ -8,7 +8,7 @@ import { ActionError, Badge, Button, Empty, Feedback } from './ui'
 import { ListPage } from './ListPage'
 import { intelligenceAlertType, intelligencePath } from '../services/intelligence'
 
-export function NotificationInbox({ notifications, description, markAllDescription, intelligenceAlerts = false }) {
+export function NotificationInbox({ notifications, description, markAllDescription, intelligenceAlerts = false, toolbarFilter }) {
   const { t, date } = useLocale()
   const { refreshUnread } = useOutletContext()
   const [revision, setRevision] = useState(0)
@@ -41,7 +41,7 @@ export function NotificationInbox({ notifications, description, markAllDescripti
   }
 
   return <>
-    <ListPage title="Notifications" description={description}
+    <ListPage title="Notifications" description={description} toolbarFilter={toolbarFilter}
       loader={notifications.list} revision={revision} customTable={notificationList} sorts={[[ 'created_at', 'Created at' ], ['id', 'ID']]}
       filters={[{ key: 'read', label: 'Read status', options: [{ value: '0', label: 'unread' }, { value: '1', label: 'read' }] },
         { key: 'type', label: 'Notification type', type: 'text' }]}

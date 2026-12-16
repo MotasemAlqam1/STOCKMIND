@@ -1,3 +1,4 @@
+import { partName } from '../../../utils/partPresentation.mjs'
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Button, Card, Details, InputField, PageHeader, ResourceState, Submit, TextareaField } from '../../../components/ui'
@@ -38,7 +39,7 @@ function useWorksheetAction(shipment, send, message) {
 }
 
 function Inspection({ shipment, order, reload }) {
-  const { t, number } = useLocale()
+  const { t, number, language } = useLocale()
   const { action, save } = useWorksheetAction(shipment, incomingShipments.inspect, 'Inspection saved.')
   const [lines, setLines] = useState(() => Object.fromEntries(shipment.items.map(item => [item.purchase_order_item_id, {
     gross: String(item.received_quantity), rejected: String(item.rejected_quantity), reason: item.rejection_reason ?? '',
@@ -91,7 +92,7 @@ function Inspection({ shipment, order, reload }) {
         const allocated = previous.get(line.id)?.allocated_quantity ?? 0
         const accepted = validQuantity(values.gross) && validQuantity(values.rejected, 0)
           ? Math.max(0, Number(values.gross) - Number(values.rejected)) : 0
-        return <Card key={line.id} title={line.part?.name ?? '#' + line.part_id}>
+        return <Card key={line.id} title={partName(line.part, language) ?? '#' + line.part_id}>
           <Details items={[
             ['Outstanding quantity', number(line.outstanding_quantity)], ['Available for this shipment', number(available(line))],
             ['Accepted quantity', number(accepted)], ['Allocated quantity', number(allocated)],
@@ -120,13 +121,13 @@ function Inspection({ shipment, order, reload }) {
 const blankAllocation = () => ({ key: crypto.randomUUID(), warehouse: null, floor: null, shelf: null, quantity: '' })
 
 function Allocation({ shipment, order, reload }) {
-  const { t, number } = useLocale()
+  const { t, number, language } = useLocale()
   const { action, save } = useWorksheetAction(shipment, incomingShipments.allocate, 'Allocations saved.')
   const [lines, setLines] = useState(() => Object.fromEntries(shipment.items.map(item => [item.id, item.allocations.map(row => ({
     key: row.id, warehouse: row.shelf.warehouse, floor: row.shelf.floor, shelf: row.shelf, quantity: String(row.quantity),
   }))])))
   const [issues, setIssues] = useState({})
-  const parts = new Map(order.items.map(line => [line.id, line.part?.name ?? '#' + line.part_id]))
+  const parts = new Map(order.items.map(line => [line.id, partName(line.part, language) ?? '#' + line.part_id]))
   const count = Object.values(lines).reduce((sum, group) => sum + group.length, 0)
   const totals = new Map(shipment.items.map(item => [item.id, lines[item.id].reduce((sum, row) =>
     sum + (validQuantity(row.quantity) ? Number(row.quantity) : 0), 0)]))

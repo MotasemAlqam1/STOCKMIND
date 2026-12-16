@@ -15,16 +15,16 @@ const options = (query, signal) => incomingShipments.options(query, signal)
 
 export function ShipmentList() {
   const { t, date } = useLocale()
-  return <ListPage title="Shipments" className="procurement-table" loader={incomingShipments.list} defaultSort="id" searchMinimum={2}
+  return <ListPage toolbarFilter="status" title="Shipments" emptyTitle="No shipments yet" className="procurement-table" loader={incomingShipments.list} defaultSort="id" searchMinimum={2}
     actions={<LinkButton to={shipmentBase + '/new'}>{t('Record arrival')}</LinkButton>}
     filters={[{ key: 'search' }, { key: 'status', label: 'Status', options: shipmentStates },
       { key: 'purchase_order_id', label: 'Purchase order ID', type: 'text' },
       { key: 'shipment_number', label: 'Shipment number', type: 'text', maxLength: 64 }]}
     sorts={[[ 'id', 'ID' ], ['status', 'Status'], ['arrived_at', 'Arrived at']]}
     columns={[
-      { label: 'Shipment number', render: row => <Link to={shipmentBase + '/' + row.id}><Reference>{row.shipment_number}</Reference></Link> },
-      { label: 'Order number', render: row => <Link to={orderBase + '/' + row.purchase_order_id}><Reference>{row.order_number}</Reference></Link> },
-      { label: 'Warehouse', render: row => <Reference>{row.warehouse.name}</Reference> },
+      { label: 'Shipment number', wide: true, render: row => <Link to={shipmentBase + '/' + row.id}><Reference>{row.shipment_number}</Reference></Link> },
+      { label: 'Order number', wide: true, render: row => <Link to={orderBase + '/' + row.purchase_order_id}><Reference>{row.order_number}</Reference></Link> },
+      { label: 'Warehouse', wide: true, render: row => <Reference>{row.warehouse.name}</Reference> },
       { label: 'Status', render: row => <Badge value={row.status} /> },
       { label: 'Arrived at', render: row => date(row.arrived_at, true) },
     ]} />
@@ -114,8 +114,8 @@ function ShipmentSummary({ shipment, refresh, feedback }) {
       { label: 'Part ID', render: item => <Link to={'/company/inventory?' + queryId('part_id', item.part_id)}><Reference>#{item.part_id}</Reference></Link> },
       ...[['Gross received', 'received_quantity'], ['Rejected quantity', 'rejected_quantity'], ['Accepted quantity', 'accepted_quantity'],
         ['Allocated quantity', 'allocated_quantity']].map(([label, key]) => ({ label, render: item => number(item[key]) })),
-      { label: 'Rejection reason', render: item => item.rejection_reason ?? '—' },
-      { label: 'Destinations', render: item => item.allocations.length ? <ul>{item.allocations.map(row => <li key={row.id}>
+      { label: 'Rejection reason', wide: true, render: item => item.rejection_reason ?? '—' },
+      { label: 'Destinations', wide: true, render: item => item.allocations.length ? <ul>{item.allocations.map(row => <li key={row.id}>
         <Reference>{row.shelf.warehouse.name} / {row.shelf.floor.name} / {row.shelf.code}</Reference> · {number(row.quantity)}
       </li>)}</ul> : '—' },
     ]} /></Card>
@@ -137,9 +137,9 @@ function ConfirmationReceipt({ receipt }) {
     {receipt.movements.length ? <DataTable rows={receipt.movements} columns={[
       { label: 'Movement ID', render: row => <Link to={'/company/inventory/movements/' + row.id}><Reference>#{row.id}</Reference></Link> },
       { label: 'Shelf ID', render: row => <Reference>#{row.to_shelf_id}</Reference> },
-      { label: 'Quantity', render: row => number(row.quantity) },
-      { label: 'Destination before', render: row => number(row.destination_quantity_before) },
-      { label: 'Destination after', render: row => number(row.destination_quantity_after) },
+      { label: 'Quantity', align: 'end', render: row => number(row.quantity) },
+      { label: 'Destination before', align: 'end', render: row => number(row.destination_quantity_before) },
+      { label: 'Destination after', align: 'end', render: row => number(row.destination_quantity_after) },
     ]} /> : <p className="procurement-fields muted">{t('No stock was posted for this shipment.')}</p>}
   </Card>
 }

@@ -1,0 +1,26 @@
+.part-photo {
+  display: inline-grid;
+  place-items: center;
+  inline-size: min(100%, 12rem);
+  aspect-ratio: 1;
+  flex: none;
+  color: var(--muted);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.part-photo img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
+.part-thumbnail { inline-size: 34px; }
+.part-thumbnail img { object-fit: cover; }
+.part-catalog-name { display: flex; align-items: center; gap: var(--space-2); }
+.company-management .operation-parts-list .table-scroll td:nth-child(2) .operation-identifier {
+  white-space: nowrap;
+  max-inline-size: none;
+}
+.part-image-layout { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); align-items: start; gap: var(--space-4); }
+.workspace .part-media-details .details-grid { padding: 0; }
+.part-image-filename { overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+  .part-image-layout { grid-template-columns: minmax(0, 1fr); }
+}

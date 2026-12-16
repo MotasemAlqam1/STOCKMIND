@@ -1,3 +1,4 @@
+import { partName } from '../../../utils/partPresentation.mjs'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Activity, BarChart3, Boxes, Settings2, Truck } from 'lucide-react'
@@ -24,7 +25,7 @@ const sections = [
 const panels = { demand: DemandPanel, forecast: ForecastPanel, recommendations: Recommendations, settings: ReplenishmentSettings }
 
 function Overview({ warehouse, part, window, version, detailLink }) {
-  const { t } = useLocale()
+  const { t, language } = useLocale()
   const [page, setPage] = useState(1)
   const query = useMemo(() => [warehouse, { page, per_page: 15, ...(part && { part_id: part }), ...(window && { window_days: window }) }],
     [warehouse, page, part, window])
@@ -32,7 +33,7 @@ function Overview({ warehouse, part, window, version, detailLink }) {
   return <Card title="Configured parts">
     <ResourceState resource={resource}>{result => <>
       {result.data.length ? <DataTable rows={result.data.map(row => ({ ...row, id: row.part_id }))} columns={[
-        { label: 'Part', render: row => <Link className="row-link" to={detailLink(row.part_id)}><bdi>{row.part_name || row.sku}</bdi></Link> },
+        { label: 'Part', render: row => <Link className="row-link" to={detailLink(row.part_id)}><bdi>{partName({ name: row.part_name, name_ar: row.part_name_ar }, language) || row.sku}</bdi></Link> },
         { label: 'Movement class', render: row => <Classification value={row.classification} /> },
         { label: 'On hand', render: row => <IntelligenceValue value={row.units_on_hand} /> },
         { label: 'Average units / day', render: row => <IntelligenceValue value={row.average_daily_demand} /> },

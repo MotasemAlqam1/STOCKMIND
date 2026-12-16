@@ -1,3 +1,4 @@
+import { partName } from '../../../utils/partPresentation.mjs'
 import { useCallback, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { ListPage } from '../../../components/ListPage'
@@ -27,18 +28,18 @@ const transitions = {
 
 export function OrderList() {
   const { t, date } = useLocale()
-  return <ListPage className="procurement-table" title="Purchase orders" loader={purchaseOrders.list} defaultSort="id" searchMinimum={2}
+  return <ListPage toolbarFilter="status" className="procurement-table" title="Purchase orders" emptyTitle="No purchase orders yet" loader={purchaseOrders.list} defaultSort="id" searchMinimum={2}
     actions={<LinkButton to={orderBase + '/new'}>{t('New purchase order')}</LinkButton>}
     filters={[{ key: 'search' }, { key: 'status', label: 'Status', options: orderStates },
       { key: 'warehouse_id', label: 'Warehouse ID', type: 'text' }, { key: 'supplier_id', label: 'Supplier ID', type: 'text' },
       { key: 'order_number', label: 'Order number', type: 'text', maxLength: 64 }]}
     sorts={[[ 'id', 'ID' ], ['status', 'Status'], ['created_at', 'Created'], ['expected_delivery_date', 'Expected delivery']]}
     columns={[
-      { label: 'Order number', render: row => <Link to={orderBase + '/' + row.id}><Reference>{row.order_number}</Reference></Link> },
-      { label: 'Supplier', render: row => <Reference>{row.supplier?.name ?? row.supplier_id}</Reference> },
-      { label: 'Warehouse', render: row => <Reference>{row.warehouse?.name ?? row.warehouse_id}</Reference> },
+      { label: 'Order number', wide: true, render: row => <Link to={orderBase + '/' + row.id}><Reference>{row.order_number}</Reference></Link> },
+      { label: 'Supplier', wide: true, render: row => <Reference>{row.supplier?.name ?? row.supplier_id}</Reference> },
+      { label: 'Warehouse', wide: true, render: row => <Reference>{row.warehouse?.name ?? row.warehouse_id}</Reference> },
       { label: 'Status', render: row => <Badge value={row.status} /> },
-      { label: 'Order total', render: row => <Money value={row.total} currency={row.currency} /> },
+      { label: 'Order total', align: 'end', render: row => <Money value={row.total} currency={row.currency} /> },
       { label: 'Expected delivery', render: row => date(row.expected_delivery_date) },
     ]} />
 }
@@ -55,7 +56,7 @@ export function OrderDetail({ id }) {
 }
 
 function OrderSummary({ order, refresh, feedback }) {
-  const { t, number, date } = useLocale()
+  const { t, number, date, language } = useLocale()
   const [step, setStep] = useState('')
   const path = orderBase + '/' + order.id
   const [title, text, reasonKey, reasonLabel] = transitions[step] ?? []
@@ -77,9 +78,9 @@ function OrderSummary({ order, refresh, feedback }) {
       ...(order.cancellation_reason ? [['Cancellation reason', order.cancellation_reason]] : []),
     ]} /></Card>
     <Card title="Order items" className="procurement-table"><DataTable rows={order.items} columns={[
-      { label: 'Part', render: item => <Link to={'/company/inventory?' + queryId('part_id', item.part_id)}><Reference>{item.part?.name ?? item.part_id}</Reference></Link> },
-      { label: 'Unit cost', render: item => <Money value={item.unit_cost} currency={order.currency} /> },
-      { label: 'Line total', render: item => <Money value={item.line_total} currency={order.currency} /> },
+      { label: 'Part', wide: true, render: item => <Link to={'/company/inventory?' + queryId('part_id', item.part_id)}><Reference>{partName(item.part, language) ?? item.part_id}</Reference></Link> },
+      { label: 'Unit cost', align: 'end', render: item => <Money value={item.unit_cost} currency={order.currency} /> },
+      { label: 'Line total', align: 'end', render: item => <Money value={item.line_total} currency={order.currency} /> },
       ...[['Ordered quantity', 'ordered_quantity'], ['Gross received', 'gross_received_quantity'], ['Accepted quantity', 'accepted_quantity'],
         ['Rejected quantity', 'rejected_quantity'], ['Outstanding quantity', 'outstanding_quantity'], ['Unfulfilled quantity', 'unfulfilled_quantity'],
         ['Draft reservations', 'reserved_quantity'], ['Available to receive', 'available_to_receive_quantity']]
@@ -154,7 +155,7 @@ function OrderForm({ order, reload, prefill, notice }) {
   const [errors, setErrors] = useState({})
   const loadTerms = useCallback((query, signal) => supplierParts.list(fields.supplier, query, signal).then(page => ({
     ...page, data: page.data.filter(row => row.is_procurement_eligible).map(row => ({
-      id: row.part_id, name: row.part.name, sku: row.part.sku, cost: row.unit_cost, currency: row.currency, minimum: row.minimum_order_quantity,
+      id: row.part_id, name: row.part.name, name_ar: row.part.name_ar, sku: row.part.sku, cost: row.unit_cost, currency: row.currency, minimum: row.minimum_order_quantity,
     })),
   })), [fields.supplier])
   const change = (field, value) => setFields(current => ({ ...current, [field]: value }))

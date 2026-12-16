@@ -1,0 +1,145 @@
+.workspace :is(.platform-dashboard, .company-dashboard) {
+  --dashboard-gap: var(--space-4);
+  --dashboard-card-radius: 12px;
+  gap: var(--dashboard-gap);
+}
+
+.dashboard-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.dashboard-toolbar .page-heading { flex: 1 1 260px; min-inline-size: 0; }
+.workspace :is(.platform-dashboard, .company-dashboard) .page-heading h1 {
+  font-size: clamp(1.375rem, 2.1vw, 1.625rem);
+  font-weight: 650;
+  line-height: var(--leading-title);
+}
+:is(.platform-dashboard, .company-dashboard) .page-heading p { font-size: var(--type-label); }
+
+.platform-dashboard .range-form {
+  max-inline-size: 100%;
+  inline-size: min(100%, 43rem);
+  padding: var(--space-2) var(--space-3);
+  gap: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.platform-dashboard .range-icon {
+  border-color: transparent;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+.platform-dashboard .range-form .field { min-inline-size: 0; }
+.platform-dashboard .range-form .field label { font-size: var(--type-caption); }
+.platform-dashboard .range-form :is(input, button) { min-block-size: var(--control-height); }
+.dashboard-placeholder { gap: var(--dashboard-gap); }
+.dashboard-placeholder .stat-card { min-block-size: 134px; background: var(--surface-elevated); }
+.dashboard-placeholder .featured-charts .card { min-block-size: 344px; background: var(--surface-elevated); }
+.dashboard-refreshing { font-size: var(--type-caption); color: var(--muted); }
+
+:is(.platform-dashboard, .company-dashboard) :is(.stat-grid, .chart-row, .dashboard-summary) { gap: var(--dashboard-gap); }
+:is(.platform-dashboard, .company-dashboard) :is(.stat-card, .card, .dashboard-summary-card) {
+  border-radius: var(--dashboard-card-radius);
+  box-shadow: none;
+}
+.workspace :is(.platform-dashboard, .company-dashboard) .stat-card {
+  padding: var(--space-4);
+  grid-template-rows: auto 1fr auto;
+  align-items: start;
+  gap: var(--space-2);
+  min-block-size: 112px;
+}
+.dashboard-stat-head {
+  inline-size: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.dashboard-stat-head .stat-icon {
+  inline-size: 32px;
+  block-size: 32px;
+  margin: 0;
+  flex: none;
+  border-radius: 7px;
+}
+.workspace :is(.platform-dashboard, .company-dashboard) .stat-card > strong { font-size: 1.75rem; line-height: 1.15; }
+.platform-dashboard .stat-detail { font-size: var(--type-caption); }
+:is(.platform-dashboard, .company-dashboard) :is(.stat-label, .stat-detail) { overflow-wrap: anywhere; }
+
+.platform-dashboard .section-heading {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+:is(.platform-dashboard, .company-dashboard) .featured-charts { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+:is(.platform-dashboard, .company-dashboard) .chart-card { min-block-size: 0; }
+.platform-dashboard .chart-card .empty { min-block-size: 224px; }
+:is(.platform-dashboard, .company-dashboard) .featured-charts .chart-card .empty { min-block-size: 272px; }
+.workspace :is(.platform-dashboard, .company-dashboard) .card-heading {
+  padding: var(--space-4);
+  border-block-end: 1px solid var(--border);
+}
+.platform-dashboard .card-heading h2 { min-inline-size: 0; overflow-wrap: anywhere; }
+.platform-dashboard .chart-plot { block-size: 224px; }
+.platform-dashboard .featured-charts .chart-plot { block-size: 272px; }
+.platform-dashboard .donut-wrap {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-block-size: 0;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+.platform-dashboard .donut { block-size: 162px; }
+.dashboard-donut-total {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  line-height: 1.25;
+  pointer-events: none;
+}
+.dashboard-donut-total strong { font-size: 1.5rem; }
+.dashboard-donut-total span { font-size: .75rem; color: var(--muted); }
+.platform-dashboard .chart-legend { padding: 0; gap: 5px; }
+.platform-dashboard .chart-legend li { font-size: var(--type-caption); }
+.platform-dashboard .chart-legend li strong { font-variant-numeric: tabular-nums; }
+
+.dashboard-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+.dashboard-summary-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+.dashboard-summary-card svg { color: var(--primary-ink); }
+.dashboard-summary-card strong {
+  grid-column: 1 / -1;
+  color: var(--heading);
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.platform-dashboard .recent-list a { min-block-size: 48px; }
+.platform-dashboard .recent-list a > :last-child { flex: none; max-inline-size: 46%; overflow-wrap: anywhere; }
+
+@media (max-width: 680px) {
+  .workspace :is(.platform-dashboard, .company-dashboard) { --dashboard-gap: var(--space-3); }
+  :is(.platform-dashboard, .company-dashboard) :is(.chart-row, .featured-charts) { grid-template-columns: minmax(0, 1fr); }
+  .platform-dashboard .featured-charts .chart-plot { block-size: 228px; }
+  :is(.platform-dashboard, .company-dashboard) .featured-charts .chart-card .empty { min-block-size: 228px; }
+}
+@media (max-width: 450px) {
+  .workspace :is(.platform-dashboard, .company-dashboard) .stat-card { padding: var(--space-3); }
+  .dashboard-stat-head .stat-icon { inline-size: 26px; block-size: 26px; }
+  .platform-dashboard .range-form .field > input { min-inline-size: 0; padding-inline: var(--space-2); }
+}

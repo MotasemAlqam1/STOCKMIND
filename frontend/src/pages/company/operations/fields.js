@@ -9,7 +9,9 @@ export const floorFields = [name, integer('floor_number', 'Floor number', -32768
 export const shelfFields = [code, notes()]
 export const categoryFields = [name, notes()]
 export const partFields = [
-  { name: 'category_id', label: 'Category', required: true, type: 'picker' }, name,
+  { name: 'category_id', label: 'Category', required: true, type: 'picker' },
+  text('name', 'Primary name', 255, true, { dir: 'auto' }),
+  text('name_ar', 'Arabic name (optional)', 255, false, { dir: 'rtl' }),
   text('oem_number', 'OEM number', 100, false, { dir: 'ltr' }),
   text('barcode', 'Barcode', 100, false, { dir: 'ltr' }), text('manufacturer', 'Manufacturer'),
   text('vehicle_make', 'Vehicle make'), text('vehicle_model', 'Vehicle model'),
