@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Company;
 
 use App\Enums\{BillingCycle, PaymentProvider, PaymentStatus, SubscriptionStatus};
+use App\Http\Requests\CalendarDateRange;
 use App\Services\EmployeeCapacity;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -11,15 +12,13 @@ class CompanyQuery extends FormRequest
 {
     public function rules(): array
     {
-        $dates = ['from' => ['date_format:Y-m-d'], 'to' => ['date_format:Y-m-d']];
-        if ($this->query('from') !== null) {
-            $dates['to'][] = 'after_or_equal:from';
-        }
+        $route = $this->route()->getName();
+        $dates = CalendarDateRange::rules($this->query('from') !== null, $route === 'company.payments.index');
         $search = ['string', 'max:100'];
         $flag = [Rule::in(['0', '1'])];
         $locationFilters = ['search' => ['sometimes', 'required', 'string', 'min:2', 'max:100'], 'is_active' => $flag];
 
-        [$filters, $sorts] = match ($this->route()->getName()) {
+        [$filters, $sorts] = match ($route) {
             'company.employees.index' => [
                 ['search' => $search, 'role' => [Rule::in(EmployeeCapacity::roles())], 'is_active' => $flag],
                 ['id', 'name', 'email', 'created_at', 'is_active'],
@@ -63,6 +62,11 @@ class CompanyQuery extends FormRequest
     public function validationData(): array
     {
         return $this->query();
+    }
+
+    public function messages(): array
+    {
+        return CalendarDateRange::messages();
     }
 
     public function after(): array

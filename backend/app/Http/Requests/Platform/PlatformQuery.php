@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Platform;
 
 use App\Enums\{ActivationMethod, BillingCycle, CompanyStatus, PaymentProvider, PaymentStatus, SubscriptionStatus, UserRole};
+use App\Http\Requests\CalendarDateRange;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -17,13 +18,11 @@ class PlatformQuery extends FormRequest
         }
         $id = ['integer', 'min:1'];
         $search = ['string', 'max:100'];
-        $dates = ['from' => ['date_format:Y-m-d'], 'to' => ['date_format:Y-m-d', 'after_or_equal:from']];
-        if (!$this->has('from')) {
-            $dates['to'] = ['date_format:Y-m-d'];
-        }
+        $section = explode('.', $this->route()->getName())[1];
+        $dates = CalendarDateRange::rules($this->has('from'), in_array($section, ['dashboard', 'companies', 'payments'], true));
         $flags = ['boolean'];
 
-        [$filters, $sorts] = match (explode('.', $this->route()->getName())[1]) {
+        [$filters, $sorts] = match ($section) {
             'dashboard' => [$dates, []],
             'companies' => [[...$dates, 'search' => $search, 'status' => [Rule::enum(CompanyStatus::class)],
                 'plan_id' => $id, 'subscription_status' => [Rule::enum(SubscriptionStatus::class)]], ['id', 'name', 'created_at', 'status']],
@@ -51,6 +50,11 @@ class PlatformQuery extends FormRequest
     public function validationData(): array
     {
         return $this->query();
+    }
+
+    public function messages(): array
+    {
+        return CalendarDateRange::messages();
     }
 
     public function after(): array

@@ -16,6 +16,37 @@ class PlatformApiTest extends AuthorizationTestCase
 {
     private const API = '/api/platform';
 
+    public function test_historical_date_queries_use_utc_and_preserve_expiration_filters(): void
+    {
+        $platform = User::factory()->superAdmin()->create();
+        $this->travelTo(CarbonImmutable::parse('2026-09-01T02:59:59+03:00'));
+
+        try {
+            $this->actingAs($platform, 'web');
+            $dashboard = self::API.'/dashboard';
+            $this->getJson($dashboard)->assertOk()->assertJsonPath('data.range.to', '2026-08-31');
+            $this->getJson($dashboard.'?to=2026-08-30')->assertOk()->assertJsonPath('data.range.to', '2026-08-30');
+            $this->getJson($dashboard.'?from=2026-08-30')->assertOk()->assertJsonPath('data.range.from', '2026-08-30');
+            $this->getJson($dashboard.'?from=2026-08-31&to=2026-08-31')->assertOk()
+                ->assertJsonPath('data.range.from', '2026-08-31')->assertJsonPath('data.range.to', '2026-08-31');
+
+            foreach (['/dashboard', '/companies', '/payments'] as $route) {
+                $this->getJson(self::API.$route.'?from=2026-09-01')->assertUnprocessable()->assertJsonValidationErrors('from');
+                $this->getJson(self::API.$route.'?to=2026-09-01')->assertUnprocessable()->assertJsonValidationErrors('to');
+                $this->getJson(self::API.$route.'?from=2026-08-31&to=2026-08-30')->assertUnprocessable()->assertJsonValidationErrors('to');
+                $this->getJson(self::API.$route.'?from=2026-02-30')->assertUnprocessable()->assertJsonValidationErrors('from');
+            }
+            $this->getJson($dashboard.'?from=2024-08-01&to=2026-08-31')->assertUnprocessable()->assertJsonValidationErrors('to');
+            $this->getJson(self::API.'/subscriptions?from=2026-09-01&to=2026-10-01')->assertOk();
+
+            $this->travelTo(CarbonImmutable::parse('2026-09-01T03:00:00+03:00'));
+            $this->actingAs($platform, 'web')->getJson($dashboard.'?from=2026-09-01&to=2026-09-01')
+                ->assertOk()->assertJsonPath('data.range.to', '2026-09-01');
+        } finally {
+            $this->travelBack();
+        }
+    }
+
     public function test_platform_authorization_fails_closed_before_mutations(): void
     {
         $company = $this->company(CompanyStatus::Pending);

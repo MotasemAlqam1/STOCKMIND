@@ -17,6 +17,18 @@ class CompanyApiTest extends AuthorizationTestCase
     private const PASSWORD = 'Disposable test password';
     private ?string $cookie = null;
 
+    public function test_payment_dates_are_historical_and_subscription_expiration_can_be_future(): void
+    {
+        $this->login($this->user($this->company(), UserRole::CompanyAdmin));
+        $today = now()->toDateString();
+        $tomorrow = now()->addDay()->toDateString();
+
+        $this->send('GET', '/payments?from='.$tomorrow)->assertUnprocessable()->assertJsonValidationErrors('from');
+        $this->send('GET', '/payments?to='.$tomorrow)->assertUnprocessable()->assertJsonValidationErrors('to');
+        $this->send('GET', '/payments?from='.$today.'&to='.$today)->assertOk();
+        $this->send('GET', '/subscriptions?from='.$tomorrow)->assertOk();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
