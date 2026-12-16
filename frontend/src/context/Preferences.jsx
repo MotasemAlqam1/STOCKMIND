@@ -29,11 +29,11 @@ export function Preferences({ children }) {
   }, [language])
 
   useEffect(() => {
-    const title = companyArea
-      ? (language === 'ar' ? 'إدارة الشركة' : 'Company Administration')
-      : (language === 'ar' ? 'إدارة المنصة' : 'Platform Administration')
+    const englishTitle = pathname === '/' ? 'Smart Auto Parts Warehouse Management' : companyArea ? 'Company Administration' : 'Platform Administration'
+    const arabicTitle = pathname === '/' ? 'إدارة ذكية لمستودعات قطع السيارات' : companyArea ? 'إدارة الشركة' : 'إدارة المنصة'
+    const title = language === 'ar' ? arabicTitle : englishTitle
     document.title = 'STOCKMIND · ' + title
-  }, [companyArea, language])
+  }, [companyArea, language, pathname])
 
   const translate = (label, values = {}) => {
     const operationsLabel = companyArea ? operationsArabic[label] ?? procurementArabic[label] : undefined

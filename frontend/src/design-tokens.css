@@ -1,0 +1,40 @@
+:root {
+  --font-latin: Inter, "Segoe UI", system-ui, sans-serif;
+  --font-arabic: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 48px;
+  --space-9: 64px;
+  --space-10: 80px;
+  --type-caption: .8125rem;
+  --type-label: .875rem;
+  --type-body: .9375rem;
+  --type-card: 1.125rem;
+  --type-page: clamp(1.625rem, 2.4vw, 2rem);
+  --type-section: clamp(1.65rem, 2.7vw, 2.4rem);
+  --type-hero: clamp(2rem, 4vw, 3.5rem);
+  --leading-copy: 1.55;
+  --leading-title: 1.13;
+  --control-height: 40px;
+  --control-radius: 8px;
+  --public-width: 1248px;
+  --public-gutter: clamp(16px, 3.4vw, 48px);
+  --focus-color: var(--primary-ink);
+  font-family: var(--font-latin);
+}
+
+html[lang="ar"] {
+  --leading-copy: 1.65;
+  --leading-title: 1.26;
+  font-family: var(--font-arabic);
+}
+
+:is(.landing, .auth-layout, .platform-shell) :focus-visible { outline-color: var(--focus-color); }
+.platform-shell .sidebar { --focus-color: #93c5fd; }
+:is(.landing, .auth-layout, .platform-shell) .brand { direction: ltr; font-family: var(--font-latin); font-weight: 700; }
+:is(.landing, .auth-layout, .platform-shell) :is(.button, .language-button) { border-radius: var(--control-radius); }

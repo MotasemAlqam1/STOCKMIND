@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useParams } from 'react-router'
 import { AuthProvider } from './context/AuthProvider'
 import { Preferences } from './context/Preferences'
 import { PlatformLayout } from './layouts/PlatformLayout'
-import { AccountStatusPage, Entry, GuestRoute, LoginPage, NotFoundPage, PlatformRoute, RegistrationPage } from './pages/auth/AuthPages'
+import { AccountStatusPage, GuestRoute, LoginPage, NotFoundPage, PlatformRoute, RegistrationPage } from './pages/auth/AuthPages'
 import { Loading } from './components/ui'
 import { CompaniesList, CompanyDetails, UserDetails, UsersList } from './pages/platform/Directory'
 import { PlanEditor, PlansList } from './pages/platform/Plans'
@@ -16,6 +16,7 @@ import { ChangePasswordPage } from './pages/auth/ChangePassword'
 
 const Dashboard = lazy(() => import('./pages/platform/Dashboard'))
 const CompanyWorkspace = lazy(() => import('./pages/company/CompanyWorkspace'))
+const LandingPage = lazy(() => import('./pages/landing/LandingPage'))
 
 function RecordPage({ page: Page }) {
   const { id } = useParams()
@@ -25,7 +26,7 @@ function RecordPage({ page: Page }) {
 export default function App() {
   return <Preferences><AuthProvider>
     <Routes>
-      <Route path="/" element={<Entry />} />
+      <Route path="/" element={<Suspense fallback={<Loading />}><LandingPage /></Suspense>} />
       <Route element={<GuestRoute />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register-company" element={<RegistrationPage />} />
