@@ -7,6 +7,7 @@ param(
     [ValidateRange(3307, 65535)][int]$DbPort = 13490,
     [ValidateRange(1024, 65535)][int]$ApiPort = 18218,
     [ValidateRange(1024, 65535)][int]$FrontendPort = 18219,
+    [switch]$Showcase,
     [string]$Xampp = 'C:\xampp'
 )
 
@@ -155,7 +156,8 @@ function Start-Database {
 
 function Verify-Schema([string]$Database) {
     Use-DemoEnvironment $Database
-    $report = & $php (Join-Path $PSScriptRoot 'stockmind-graduation-demo.php') verify 2>$null
+    $mode = if ($Showcase) { 'showcase-verify' } else { 'verify' }
+    $report = & $php (Join-Path $PSScriptRoot 'stockmind-graduation-demo.php') $mode 2>$null
     if ($LASTEXITCODE -ne 0) { throw 'Demo schema or Laravel credential verification failed.' }
     return ($report | Out-String | ConvertFrom-Json)
 }
@@ -251,8 +253,9 @@ try {
                     Start-Owned 'frontend' $node @(('"{0}"' -f $vite), 'preview', '--host', '127.0.0.1', '--port', "$FrontendPort",
                         '--strictPort', '--outDir', ('"{0}"' -f $build)) $frontend
                     $shell = (Get-Command powershell.exe -ErrorAction Stop).Source
+                    $verifyMode = if ($Showcase) { 'showcase-verify' } else { 'verify' }
                     Start-Owned 'scheduler' $shell @('-NoProfile', '-File', ('"{0}"' -f (Join-Path $PSScriptRoot 'stockmind-local-scheduler.ps1')),
-                        '-Php', ('"{0}"' -f $php), '-RunDirectory', ('"{0}"' -f $state.RunDirectory)) $backend
+                        '-Php', ('"{0}"' -f $php), '-RunDirectory', ('"{0}"' -f $state.RunDirectory), '-VerifyMode', $verifyMode) $backend
                     Wait-Ready { Test-Stack | Out-Null; $true } 'Demo stack'
                     Test-Stack
                 } catch {

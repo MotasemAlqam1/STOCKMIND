@@ -8,8 +8,8 @@ use Database\Seeders\{DatabaseSeeder, StockmindDemoSeeder};
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\{Artisan, DB};
 
-if (PHP_SAPI !== 'cli' || !in_array($argv[1] ?? '', ['setup', 'verify'], true)) {
-    fwrite(STDERR, "Use setup or verify from a local CLI. Reset uses setup on a new empty schema.\n");
+if (PHP_SAPI !== 'cli' || !in_array($argv[1] ?? '', ['setup', 'verify', 'showcase-dry-run', 'showcase-setup', 'showcase-verify'], true)) {
+    fwrite(STDERR, "Use setup, verify, showcase-dry-run, showcase-setup or showcase-verify from a local CLI.\n");
     exit(1);
 }
 
@@ -17,9 +17,29 @@ require dirname(__DIR__).'/vendor/autoload.php';
 require __DIR__.'/stockmind-graduation-fixtures.php';
 
 try {
+    $mode = $argv[1];
+    if (str_starts_with($mode, 'showcase-')) {
+        require __DIR__.'/stockmind-showcase-data.php';
+        $input = showcaseInput(getenv('STOCKMIND_SHOWCASE_DATA') ?: '');
+        if ($mode === 'showcase-dry-run') {
+            echo json_encode($input['summary'], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR), PHP_EOL;
+            exit(0);
+        }
+    }
     $app = require dirname(__DIR__).'/bootstrap/app.php';
     $app->make(Kernel::class)->bootstrap();
     $database = graduationDemoDatabase();
+    if (isset($input)) {
+        require __DIR__.'/stockmind-showcase-fixtures.php';
+        showcaseGuard($database);
+        if ($mode === 'showcase-setup') {
+            $result = showcaseSetup($input, $database);
+        } else {
+            $result = showcaseVerify($input);
+        }
+        echo json_encode(['database' => $database, ...$result], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR), PHP_EOL;
+        exit(0);
+    }
     if ($argv[1] === 'setup') {
         if (DB::selectOne('SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema = ?', [$database])->total != 0) {
             throw new LogicException('Setup requires an empty schema. Select a new schema to reset.');
