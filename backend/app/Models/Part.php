@@ -15,6 +15,7 @@ class Part extends Model
 
     protected $fillable = [
         'name',
+        'name_ar',
         'oem_number',
         'barcode',
         'manufacturer',
@@ -23,7 +24,6 @@ class Part extends Model
         'year_from',
         'year_to',
         'description',
-        'image',
     ];
 
     protected $attributes = [

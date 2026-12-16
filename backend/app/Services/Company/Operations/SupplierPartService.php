@@ -28,7 +28,7 @@ class SupplierPartService
         $query = SupplierPart::query()->forTenant()->where('supplier_id', $supplier->id);
         if (isset($filters['search'])) {
             $query->whereHas('part', fn (Builder $parts) =>
-                PlatformList::search($this->parts->visibleTo($actor, $parts), $filters['search'], ['name', 'sku']));
+                PlatformList::search($this->parts->visibleTo($actor, $parts), $filters['search'], ['name', 'name_ar', 'sku']));
         }
 
         return $this->page($query, $filters);
@@ -145,7 +145,7 @@ class SupplierPartService
         return [
             'company:id,currency',
             'supplier' => fn ($suppliers) => $suppliers->forTenant()->select('id', 'name', 'code', 'is_active'),
-            'part' => fn ($parts) => $parts->forTenant()->select('id', 'category_id', 'name', 'sku', 'is_active'),
+            'part' => fn ($parts) => $parts->forTenant()->select('id', 'category_id', 'name', 'name_ar', 'sku', 'is_active'),
             'part.category' => fn ($categories) => $categories->forTenant()->select('id', 'is_active'),
         ];
     }

@@ -37,6 +37,7 @@ class WarehouseCatalogMutation extends StrictJsonRequest
             ],
             'company.operations.parts.store', 'company.operations.parts.update' => [
                 'category_id' => ['required', 'integer:strict', 'min:1'], 'name' => $name,
+                'name_ar' => $optionalText,
                 'oem_number' => $identifierText, 'barcode' => $identifierText, 'manufacturer' => $optionalText,
                 'vehicle_make' => $optionalText, 'vehicle_model' => $optionalText,
                 'year_from' => $year, 'year_to' => $year, 'description' => $description,

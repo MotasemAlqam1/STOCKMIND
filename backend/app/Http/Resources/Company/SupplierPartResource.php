@@ -26,7 +26,7 @@ class SupplierPartResource extends JsonResource
             'is_active' => $this->is_active,
             'is_procurement_eligible' => $this->is_active && $supplier?->is_active && $activeCatalogPart,
             'supplier' => $supplier?->only(['id', 'name', 'code', 'is_active']),
-            'part' => $showPart ? $part?->only(['id', 'name', 'sku', 'is_active']) : null,
+            'part' => $showPart ? $part?->only(['id', 'name', 'name_ar', 'sku', 'is_active']) : null,
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];

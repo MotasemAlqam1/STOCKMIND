@@ -24,7 +24,7 @@ class InventoryResource extends JsonResource
 
     public static function part(Part $part): array
     {
-        return ['id' => (string) $part->id, ...$part->only(['name', 'sku', 'is_active'])];
+        return ['id' => (string) $part->id, ...$part->only(['name', 'name_ar', 'sku', 'is_active'])];
     }
 
     public static function location(Shelf $shelf): array

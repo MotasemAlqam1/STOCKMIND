@@ -47,6 +47,13 @@ return [
             'report' => false,
         ],
 
+        'part-images' => [
+            'driver' => 'local',
+            'root' => env('PART_IMAGES_ROOT', storage_path('app/private/part-images')),
+            'visibility' => 'private',
+            'throw' => true,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

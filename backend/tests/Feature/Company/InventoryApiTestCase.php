@@ -82,7 +82,7 @@ abstract class InventoryApiTestCase extends AuthorizationTestCase
         $this->assertNotNull($this->cookie);
     }
 
-    protected function send(string $method, string $path = '', ?array $body = null, ?string $key = null): TestResponse
+    protected function send(string $method, string $path = '', ?array $body = null, ?string $key = null, array $files = []): TestResponse
     {
         Auth::forgetGuards();
         app()->forgetInstance('auth.driver');
@@ -90,11 +90,12 @@ abstract class InventoryApiTestCase extends AuthorizationTestCase
         app()->forgetInstance('session.store');
         $cookie = config('session.cookie');
         $url = $path === '/login' || str_starts_with($path, '/api/') ? $path : '/api/company/inventory'.$path;
-        $headers = ['HTTP_ACCEPT' => 'application/json', 'HTTP_ORIGIN' => 'http://localhost:5173', 'CONTENT_TYPE' => 'application/json'];
+        $headers = ['HTTP_ACCEPT' => 'application/json', 'HTTP_ORIGIN' => 'http://localhost:5173',
+            'CONTENT_TYPE' => $files ? 'multipart/form-data' : 'application/json'];
         if ($key !== null) {
             $headers['HTTP_IDEMPOTENCY_KEY'] = $key;
         }
-        $response = $this->call($method, $url, [], $this->cookie === null ? [] : [$cookie => $this->cookie], [],
+        $response = $this->call($method, $url, [], $this->cookie === null ? [] : [$cookie => $this->cookie], $files,
             $headers, $body === null ? null : json_encode($body, JSON_THROW_ON_ERROR));
         $this->cookie = $response->getCookie($cookie, false)?->getValue() ?? $this->cookie;
 

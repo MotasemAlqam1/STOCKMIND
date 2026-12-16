@@ -1,7 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\Company\{
-    CategoryController, PartController, ShelfController, SupplierController, SupplierPartController,
+    CategoryController, PartController, PartImageController, ShelfController, SupplierController, SupplierPartController,
     WarehouseController, WarehouseFloorController
 };
 use Illuminate\Support\Facades\Route;
@@ -67,12 +67,15 @@ Route::prefix('company')->name('company.operations.')
         Route::middleware('permission:company.parts.view')->group(function () {
             Route::get('parts', [PartController::class, 'index'])->name('parts.index');
             Route::get('parts/{part}', [PartController::class, 'show'])->name('parts.show');
+            Route::get('parts/{part}/image', [PartImageController::class, 'show'])->name('parts.image.show');
         });
         Route::middleware(['role:company_admin', 'permission:company.parts.manage'])->group(function () {
             Route::post('parts', [PartController::class, 'store'])->name('parts.store');
             Route::patch('parts/{part}', [PartController::class, 'update'])->name('parts.update');
             Route::patch('parts/{part}/activate', [PartController::class, 'activate'])->name('parts.activate');
             Route::patch('parts/{part}/deactivate', [PartController::class, 'deactivate'])->name('parts.deactivate');
+            Route::post('parts/{part}/image', [PartImageController::class, 'store'])->name('parts.image.store');
+            Route::delete('parts/{part}/image', [PartImageController::class, 'destroy'])->name('parts.image.destroy');
         });
 
         Route::middleware('role:company_admin,purchasing_officer')->group(function () {

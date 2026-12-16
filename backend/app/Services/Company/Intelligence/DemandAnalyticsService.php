@@ -107,7 +107,7 @@ class DemandAnalyticsService
 
             $result = [
                 'warehouse_id' => (string) $warehouse->id, 'part_id' => (string) $part->id,
-                'part_name' => $part->name, 'sku' => $part->sku, 'units_on_hand' => $stock,
+                'part_name' => $part->name, 'part_name_ar' => $part->name_ar, 'sku' => $part->sku, 'units_on_hand' => $stock,
                 'stockout' => $stock === '0', 'history_scope' => $scope, 'timezone' => 'UTC',
                 'since' => $until->subDays($days)->toDateString(), 'until' => $until->toDateString(),
                 'anchor_date' => $anchor?->toDateString(), 'observation_start' => $start?->toDateString(),

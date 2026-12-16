@@ -35,7 +35,7 @@ class PartService
             $this->categories->visibleTo($actor)->findOrFail($filters['category_id'], ['id']);
         }
         if (isset($filters['search'])) {
-            PlatformList::search($query, $filters['search'], ['name', 'sku', 'oem_number', 'barcode', 'manufacturer', 'vehicle_make', 'vehicle_model']);
+            PlatformList::search($query, $filters['search'], ['name', 'name_ar', 'sku', 'oem_number', 'barcode', 'manufacturer', 'vehicle_make', 'vehicle_model']);
         }
         PlatformList::filters($query, $filters, ['category_id', 'is_active', 'sku', 'barcode', 'oem_number']);
 
