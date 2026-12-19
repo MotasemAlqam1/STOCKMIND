@@ -2,11 +2,14 @@
 
 namespace Tests\Feature\Company;
 
-use App\Enums\{CompanyStatus, UserRole};
-use App\Models\{Company, User};
+use App\Enums\CompanyStatus;
+use App\Enums\UserRole;
+use App\Models\Company;
+use App\Models\User;
 use App\Services\Company\Operations\PartSku;
 use App\Services\PermissionService;
-use Illuminate\Support\Facades\{Auth, DB};
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\AuthorizationTestCase;
@@ -14,6 +17,7 @@ use Tests\AuthorizationTestCase;
 class CatalogApiTest extends AuthorizationTestCase
 {
     private const PASSWORD = 'Disposable catalog test password';
+
     private ?string $cookie = null;
 
     protected function setUp(): void
@@ -289,6 +293,46 @@ class CatalogApiTest extends AuthorizationTestCase
         $this->assertDatabaseCount('supplier_parts', 1);
     }
 
+    public function test_parts_list_loads_only_authorized_category_names_in_one_query(): void
+    {
+        $company = $this->availableCompany();
+        $foreign = $this->availableCompany();
+        $admin = $this->account($company);
+        $employee = $this->account($company, UserRole::WarehouseEmployee);
+        $category = $this->category($company, 'Own category');
+        $secondCategory = $this->category($company, 'Second category');
+        $first = $this->part($company, $category);
+        $second = $this->part($company, $secondCategory);
+        $foreignPart = $this->part($foreign, $this->category($foreign, 'Foreign category'));
+
+        $this->login($employee);
+        $list = '/parts?sort=id&direction=asc&per_page=2';
+        DB::enableQueryLog();
+        try {
+            $this->send('GET', $list)->assertOk()->assertJsonPath('meta.total', 2)
+                ->assertJsonPath('data.0.id', $first)->assertJsonPath('data.0.category_id', $category)
+                ->assertJsonPath('data.0.category_name', 'Own category')->assertJsonPath('data.0.image_url', null)
+                ->assertJsonPath('data.1.id', $second)->assertJsonPath('data.1.category_name', 'Second category')
+                ->assertJsonMissing(['id' => $foreignPart]);
+            $this->assertSame(1, $this->categorySelects());
+
+            app(PermissionService::class)->revoke($admin, $employee, 'company.categories.view');
+            DB::flushQueryLog();
+            $this->send('GET', $list)->assertOk()->assertJsonPath('meta.total', 2)
+                ->assertJsonPath('data.0.category_id', $category)->assertJsonMissingPath('data.0.category_name')
+                ->assertJsonMissingPath('data.1.category_name');
+            $this->assertSame(0, $this->categorySelects());
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        $this->send('GET', "/categories/$category")->assertForbidden()->assertJsonPath('code', 'permission_denied');
+        $this->send('GET', "/parts?category_id=$secondCategory&per_page=1")->assertOk()
+            ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $second)
+            ->assertJsonMissingPath('data.0.category_name');
+    }
+
     public function test_role_permissions_tenant_sessions_and_catalog_visibility(): void
     {
         $company = $this->availableCompany();
@@ -348,6 +392,15 @@ class CatalogApiTest extends AuthorizationTestCase
         $this->subscribe($company, ['plan_snapshot' => ['part_limit' => $limit, 'currency' => 'USD']]);
 
         return $company;
+    }
+
+    private function categorySelects(): int
+    {
+        return count(array_filter(DB::getQueryLog(), static function (array $entry): bool {
+            preg_match('/\bfrom\s+["`]?([a-z_]+)["`]?/i', $entry['query'], $matches);
+
+            return ($matches[1] ?? null) === 'categories';
+        }));
     }
 
     private function account(Company $company, UserRole $role = UserRole::CompanyAdmin): User

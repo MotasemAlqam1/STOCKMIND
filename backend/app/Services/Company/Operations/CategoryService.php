@@ -3,9 +3,12 @@
 namespace App\Services\Company\Operations;
 
 use App\Enums\UserRole;
-use App\Models\{Category, Company, User};
+use App\Models\Category;
+use App\Models\Company;
+use App\Models\User;
 use App\Services\Company\OperationalWrite;
-use App\Support\Platform\{Conflict, PlatformList};
+use App\Support\Platform\Conflict;
+use App\Support\Platform\PlatformList;
 use App\Support\UniqueKey;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -29,9 +32,9 @@ class CategoryService
         return PlatformList::paginate($query, $filters + ['sort' => 'name', 'direction' => 'asc']);
     }
 
-    public function visibleTo(User $actor): Builder
+    public function visibleTo(User $actor, ?Builder $query = null): Builder
     {
-        return Category::query()->forTenant()->when($actor->role !== UserRole::CompanyAdmin,
+        return ($query ?? Category::query())->forTenant()->when($actor->role !== UserRole::CompanyAdmin,
             fn (Builder $query) => $query->where('is_active', true));
     }
 
@@ -70,7 +73,7 @@ class CategoryService
                 if ($current->is_active === $active) {
                     return $current;
                 }
-                if (!$active && $current->parts()->forTenant()->where('is_active', true)->exists()) {
+                if (! $active && $current->parts()->forTenant()->where('is_active', true)->exists()) {
                     throw new Conflict('category_has_active_parts', 'Deactivate the active parts in this category first.');
                 }
                 $current->forceFill(['is_active' => $active])->save();
@@ -81,7 +84,7 @@ class CategoryService
 
     public function requireActive(Category $category): void
     {
-        if (!$category->is_active) {
+        if (! $category->is_active) {
             throw new Conflict('category_inactive', 'An active category is required.');
         }
     }

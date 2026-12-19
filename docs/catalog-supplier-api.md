@@ -84,6 +84,8 @@ Single-record responses use `{"data":{...}}`. Paginated responses use `data`, `l
 | `SupplierResource` | `name,code,contact_person,phone,email,address,notes` |
 | `SupplierPartResource` | `supplier_id,part_id,unit_cost,currency,lead_time_days,minimum_order_quantity,is_procurement_eligible`. Bounded summaries include supplier `id,name,code,is_active` and part `id,name,sku,is_active`. For Purchasing Officers an inactive part or inactive part category yields a null part summary in history, with the linked ID retained. |
 
+`GET /api/company/parts` includes `category_name` when the caller also has `company.categories.view` and the category is visible in the caller's company. A caller with only `company.parts.view` still receives `category_id` and the existing part fields. The list preserves its category filter and pagination. `image_url` continues to point to the authenticated image endpoint.
+
 ### Representative requests and responses
 
 `POST /api/company/categories` accepts

@@ -13,6 +13,7 @@ class PartResource extends JsonResource
         return [
             'id' => $this->id,
             'category_id' => $this->category_id,
+            'category_name' => $this->whenLoaded('category', fn ($category) => $category->name),
             'name' => $this->name,
             'name_ar' => $this->name_ar,
             'sku' => $this->sku,

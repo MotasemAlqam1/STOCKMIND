@@ -3,12 +3,18 @@
 namespace App\Services\Company\Operations;
 
 use App\Enums\UserRole;
-use App\Models\{Category, Company, Part, Subscription, User};
+use App\Models\Category;
+use App\Models\Company;
+use App\Models\Part;
+use App\Models\Subscription;
+use App\Models\User;
 use App\Services\Company\OperationalWrite;
 use App\Services\SubscriptionCapacity;
-use App\Support\Platform\{Conflict, PlatformList};
+use App\Support\Platform\Conflict;
+use App\Support\Platform\PlatformList;
 use App\Support\UniqueKey;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -18,6 +24,7 @@ use Illuminate\Validation\ValidationException;
 class PartService
 {
     private const MANAGE = 'company.parts.manage';
+
     private const SKU_ATTEMPTS = 3;
 
     public function __construct(
@@ -31,6 +38,10 @@ class PartService
     public function paginate(User $actor, array $filters): LengthAwarePaginator
     {
         $query = $this->visibleTo($actor, Part::query());
+        if ($actor->can('company.categories.view')) {
+            $query->with(['category' => fn (BelongsTo $category) => $this->categories
+                ->visibleTo($actor, $category->getQuery())->select(['id', 'name'])]);
+        }
         if (isset($filters['category_id'])) {
             $this->categories->visibleTo($actor)->findOrFail($filters['category_id'], ['id']);
         }
@@ -76,7 +87,7 @@ class PartService
                         return $part;
                     });
             } catch (UniqueConstraintViolationException $error) {
-                if (!UniqueKey::matches($error, 'parts_company_id_sku_unique', 'parts.company_id, parts.sku')) {
+                if (! UniqueKey::matches($error, 'parts_company_id_sku_unique', 'parts.company_id, parts.sku')) {
                     throw $error;
                 }
                 if ($attempt === self::SKU_ATTEMPTS) {
