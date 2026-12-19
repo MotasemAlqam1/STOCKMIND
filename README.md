@@ -1,6 +1,6 @@
 # STOCKMIND
 
-STOCKMIND is a bilingual, multi-tenant inventory system for auto-parts businesses. It brings warehouse operations, purchasing, replenishment, subscriptions, and administration into one application. **v1.1.0 is the graduation source-code release.** The jury application was verified on an isolated Windows loopback setup. [Release notes](CHANGELOG.md) · [Jury demonstration](docs/showcase-jury-demo-guide.md)
+STOCKMIND is a bilingual, multi-tenant inventory system for auto-parts businesses. It brings warehouse operations, purchasing, replenishment, subscriptions, and administration into one application. **v1.2.0 is the final local graduation release candidate.** The jury application was verified on an isolated Windows loopback setup. [Release notes](CHANGELOG.md) · [Final verification](docs/v1.2.0-final-release-verification.md) · [Jury demonstration](docs/showcase-jury-demo-guide.md)
 
 ## Implemented features
 
@@ -48,7 +48,7 @@ Pop-Location
 
 For a fresh install, configure the `DB_*` and `STOCKMIND_ADMIN_*` settings privately in `backend/.env`. Confirm that the selected database is a new, empty local schema before running `php artisan migrate` and `php artisan db:seed` from `backend`. Preserve the application key and database when using an existing installation.
 
-For the development origins below, set `APP_URL=http://127.0.0.1:8000`, `FRONTEND_URL=http://127.0.0.1:5173`, and `SANCTUM_STATEFUL_DOMAINS=127.0.0.1:5173` in the backend configuration. Use the same loopback hostname for both services.
+Use `SESSION_DRIVER=database` with a migrated session table to preserve database-backed session revocation. For the development origins below, set `APP_URL=http://127.0.0.1:8000`, `FRONTEND_URL=http://127.0.0.1:5173`, and `SANCTUM_STATEFUL_DOMAINS=127.0.0.1:5173` in the backend configuration. Use the same loopback hostname for both services.
 
 ~~~powershell
 # Terminal 1, from backend/
@@ -72,12 +72,12 @@ $env:DB_URL = 'null'
 php vendor/bin/phpunit --do-not-cache-result
 
 # Frontend, from frontend/
-node --test tests/dateRange.test.mjs tests/partPresentation.test.mjs
+node --test tests/*.test.mjs
 npm.cmd run lint
 npm.cmd run build
 ~~~
 
-The retained release regression recorded **164 passing tests on SQLite** with 3,185 assertions, and **160 passing tests on isolated MariaDB** with 2,946 assertions. Four image tests require in-memory SQLite and were skipped on MariaDB. All five frontend tests, ESLint, and the Vite production build passed. Use the guarded disposable instance for MariaDB regression and the blank Postman templates for local HTTP checks. [Isolated MariaDB procedure](docs/milestone-02-phase-03-verification.md#reproduce-in-an-isolated-environment)
+The final acceptance regression recorded **165 passing tests on SQLite** with 3,210 assertions, and **161 passing tests on isolated MariaDB** with 2,970 assertions. Four image tests require in-memory SQLite and were skipped on MariaDB. Seven frontend tests, ESLint, Vite build, 873 HTTP requests (1,522 assertions), and 57 guarded contention cases passed. The subsequent focused accessibility correction passed 128 browser cases, 208 focused axe checks and three Laravel regression tests (92 assertions). The retained acceptance results and newly executed verification are documented in the [v1.2.0 release verification](docs/v1.2.0-final-release-verification.md). Use the guarded disposable instance for MariaDB regression and the blank Postman templates for local HTTP checks. [Isolated MariaDB procedure](docs/milestone-02-phase-03-verification.md#reproduce-in-an-isolated-environment)
 
 A separate sandbox rehearsal completed a USD 1.25 payment, verified authentic signed webhook fulfillment, and confirmed that replaying the same event created no duplicate payment or activation. An invalid signature was rejected. A browser redirect alone left the payment and subscription pending. **QA-001** records a hosted Stripe display limitation. Bank and Klarna appeared through Link while the retrieved Checkout Session listed card only. [Webhook behavior](docs/stripe-webhooks-api.md) · [Stripe Link options](https://docs.stripe.com/payments/link/link-payment-integrations)
 

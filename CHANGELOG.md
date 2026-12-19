@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.2.0 — Final local graduation release
+
+- Refined the bilingual landing page, local dashboard previews, responsive navigation, shared typography, workspace dashboards and operational forms.
+- Optimized the Parts List with a permission-scoped category name, bounded requests and preserved filters and private image authorization.
+- Unified floor names and signed numbers in location selectors and shipment review, retaining the actual location IDs. Added localized recovery for failed lazy route loads.
+- Corrected the shared notification disclosure's accessible name to include the visible unread count, including 99+.
+- Updated eleven existing Composer lock entries for Guzzle and Symfony components. Added no package dependency.
+- Verified 165 SQLite tests (3,210 assertions), 161 MariaDB tests (2,970 assertions, four SQLite-only skips), seven frontend tests, 873 HTTP requests and 57 contention cases. Genuine Stripe test mode and local Ollama passed, and the isolated database and private images were restored. The focused accessibility correction passed 128 cases and 208 axe scans.
+- Kept 156 application routes and 46 permissions. The local graduation release is verified. Staging, production deployment and Stripe Live require separate verification and approval. [Final release verification](docs/v1.2.0-final-release-verification.md)
+
 ## v1.1.0 — Graduation source-code release
 
 ### Application
