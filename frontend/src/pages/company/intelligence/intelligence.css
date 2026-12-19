@@ -18,3 +18,6 @@
 .insight-table-disclosure > summary { cursor: pointer; font-weight: 600; color: var(--primary-ink); padding-block: 5px; }
 .insight-table-disclosure > p { margin-block-start: 8px; }
 .intelligence .details-grid dd { overflow-wrap: anywhere; }
+.intelligence .insight-scope { border-block-start: 2px solid var(--primary); }
+.intelligence .insight-nav a:focus-visible { outline-offset: 2px; }
+.intelligence .insight-table-disclosure > summary { color: var(--primary-ink); font-weight: 650; }

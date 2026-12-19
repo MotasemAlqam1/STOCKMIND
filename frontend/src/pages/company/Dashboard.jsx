@@ -1,10 +1,10 @@
 ﻿import { Link } from 'react-router'
-import { Building2, Package, RefreshCw, UserCheck, UserMinus } from 'lucide-react'
+import { Boxes, Building2, Package, RefreshCw, UserCheck, UserMinus } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useLocale } from '../../context/contexts'
 import { useResource } from '../../hooks/useResource'
 import { dashboard } from '../../services/company'
-import { Badge, Button, Card, DataTable, Empty, LinkButton, PageHeader, ResourceError } from '../../components/ui'
+import { Badge, Button, Card, DataTable, Empty, LinkButton, MetricCard, PageHeader, ResourceError } from '../../components/ui'
 import { UsageCards } from './Usage'
 import '../platform/dashboard.css'
 import './dashboard.css'
@@ -19,7 +19,7 @@ function EmployeeDistribution({ employees }) {
     {employees.active + employees.inactive > 0
       ? <div aria-hidden="true" data-testid="company-role-chart">
         <div className="chart-plot"><ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-          <BarChart data={roles} layout="vertical" margin={{ right: 16, bottom: 2 }}>
+          <BarChart data={roles} layout="vertical" margin={{ right: 16, bottom: 2 }} accessibilityLayer={false}>
             <CartesianGrid stroke="var(--border)" horizontal={false} strokeDasharray="3 3" />
             <XAxis type="number" allowDecimals={false} tickFormatter={number} tick={{ fill: 'var(--body)', fontSize: 11 }} />
             <YAxis type="category" dataKey="label" width={118} tick={{ fill: 'var(--body)', fontSize: 11 }} />
@@ -73,7 +73,8 @@ export default function CompanyDashboard() {
         <Button variant="secondary" disabled={loading || Boolean(error)} onClick={resource.refresh}>
           <RefreshCw size={16} aria-hidden="true" />{t('Refresh')}
         </Button>
-        <LinkButton to="/company/employees/new">{t('Add employee')}</LinkButton>
+        <LinkButton to="/company/employees/new" variant="secondary">{t('Add employee')}</LinkButton>
+        <LinkButton to="/company/inventory"><Boxes size={16} aria-hidden="true" />{t('View inventory')}</LinkButton>
       </>} />
     {error && <ResourceError error={error} onRetry={resource.refresh} />}
     {loading && !data && <div className="stack dashboard-placeholder" role="status" aria-label={t('Loading')}>
@@ -85,25 +86,19 @@ export default function CompanyDashboard() {
 }
 
 function CompanyOverview({ data, updating }) {
-  const { t, number } = useLocale()
+  const { t } = useLocale()
   const counts = [
-    ['Active employees', data.employees.active, UserCheck, 'green'],
-    ['Inactive employees', data.employees.inactive, UserMinus, 'amber'],
-    ['Active warehouses', data.warehouse_count, Building2, 'violet', '/company/warehouses'],
-    ['Active parts', data.part_count, Package, 'blue', '/company/parts'],
+    ['Active employees', data.employees.active, UserCheck, 'green', '/company/employees?is_active=1'],
+    ['Inactive employees', data.employees.inactive, UserMinus, 'amber', '/company/employees?is_active=0'],
+    ['Active warehouses', data.warehouse_count, Building2, 'violet', '/company/warehouses?is_active=1'],
+    ['Active parts', data.part_count, Package, 'blue', '/company/parts?is_active=1'],
   ]
   return <>
     <span role="status" className={updating ? 'dashboard-refreshing' : 'sr-only'}>
       {updating ? t('Updating dashboard') : ''}
     </span>
     <div className="stat-grid">
-      {counts.map(([label, value, Icon, tone, to]) => <Card key={label} className="stat-card">
-        <div className="dashboard-stat-head">
-          <span className="stat-label">{to ? <Link to={to} className="inline-link">{t(label)}</Link> : t(label)}</span>
-          <span className={'stat-icon stat-' + tone}><Icon size={17} aria-hidden="true" /></span>
-        </div>
-        <strong><bdi>{number(value)}</bdi></strong>
-      </Card>)}
+      {counts.map(([label, value, icon, tone, to]) => <MetricCard key={label} label={label} value={value} icon={icon} tone={tone} to={to} />)}
     </div>
     <div className="chart-row featured-charts company-dashboard-charts">
       <EmployeeDistribution employees={data.employees} />

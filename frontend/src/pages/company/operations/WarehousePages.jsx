@@ -17,7 +17,8 @@ const warehouseGroups = [{ title: 'Warehouse information', fields: warehouseFiel
 
 export function WarehouseList() {
   return <OperationsList title="Warehouses" description="Manage warehouses and their storage locations." loader={warehouses.list}
-    actions={<AddRecord to={`${base}/new`}>Add warehouse</AddRecord>} feedback={<Capacity kind="warehouses" />}
+    actions={<AddRecord to={`${base}/new`}>Add warehouse</AddRecord>} feedback={<Capacity kind="warehouses" compact />}
+    emptyTitle="No warehouses yet" emptyAction={<AddRecord to={`${base}/new`}>Add warehouse</AddRecord>}
     columns={[
       { label: 'Name', render: row => <RecordLink to={`${base}/${row.id}`} record={row} /> },
       { label: 'Code', render: row => <Identifier value={row.code} /> },

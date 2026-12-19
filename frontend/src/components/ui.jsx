@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { AlertCircle, ArrowLeft, ArrowRight, Eye, EyeOff, Inbox, LoaderCircle, Package, X } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Eye, EyeOff, Inbox, LoaderCircle, Package, X } from 'lucide-react'
 import { useLocale } from '../context/contexts'
 
 export function Brand() {
@@ -39,10 +39,24 @@ export function Card({ title, actions, children, className = '' }) {
   </section>
 }
 
+export function MetricCard({ label, value, detail, icon: Icon, tone, to }) {
+  const { t, number } = useLocale()
+  const content = <>
+    <div className="dashboard-stat-head">
+      <span className={'stat-icon stat-' + tone}><Icon size={17} aria-hidden="true" /></span>
+      {to && <ArrowUpRight size={16} className="directional metric-link-icon" aria-hidden="true" />}
+    </div>
+    <span className="stat-label">{t(label)}</span>
+    <strong><bdi>{number(value)}</bdi></strong>
+    {detail && <span className="stat-detail">{detail}</span>}
+  </>
+  return to ? <Link className="stat-card metric-card" to={to}>{content}</Link> : <div className="stat-card metric-card">{content}</div>
+}
+
 export function Badge({ value }) {
   const { t } = useLocale()
-  const good = ['active', 'paid', 'read']
-  const warn = ['pending', 'scheduled', 'partially_refunded', 'unread']
+  const good = ['active', 'approved', 'confirmed', 'paid', 'read', 'received', 'succeeded']
+  const warn = ['pending', 'scheduled', 'submitted', 'partially_received', 'partially_refunded', 'unread']
   const bad = ['rejected', 'suspended', 'expired', 'failed', 'invalid']
   const tone = good.includes(value) ? 'good' : warn.includes(value) ? 'warn' : bad.includes(value) ? 'bad' : 'neutral'
   return <span className={'badge badge-' + tone}><span aria-hidden="true" />{value ? t(value) : '—'}</span>
@@ -141,13 +155,13 @@ export function ResourceState({ resource, children, compact = false }) {
 
 export function Feedback({ message }) {
   const { t } = useLocale()
-  return message ? <div className="notice notice-success" role="status">{t(message)}</div> : null
+  return message ? <div className="notice notice-success" role="status"><CheckCircle2 size={18} aria-hidden="true" />{t(message)}</div> : null
 }
 
-export function DataTable({ columns, rows }) {
+export function DataTable({ columns, rows, label = 'Results table' }) {
   const { t } = useLocale()
   if (!rows.length) return <Empty />
-  return <div className="table-scroll" tabIndex={0} role="region" aria-label={t('Results table')}>
+  return <div className="table-scroll" tabIndex={0} role="region" aria-label={t(label)}>
     <table><thead><tr>{columns.map(column => <th key={column.label} scope="col" data-align={column.align} data-wide={column.wide || undefined}>{t(column.label)}</th>)}</tr></thead>
       <tbody>{rows.map(row => <tr key={row.id}>{columns.map(column => <td key={column.label} data-align={column.align} data-wide={column.wide || undefined}>{column.render(row)}</td>)}</tr>)}</tbody>
     </table>
@@ -171,9 +185,9 @@ export function Details({ items }) {
   return <dl className="details-grid">{items.map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd>{value ?? '—'}</dd></div>)}</dl>
 }
 
-export function Dialog({ title, onClose, children, busy = false, wide = false }) {
+export function Dialog({ id, title, onClose, children, busy = false, wide = false }) {
   const ref = useRef(null)
-  const id = useId()
+  const headingId = useId()
   const { t } = useLocale()
   useLayoutEffect(() => {
     const node = ref.current
@@ -187,9 +201,9 @@ export function Dialog({ title, onClose, children, busy = false, wide = false })
     }
   }, [])
 
-  return <dialog ref={ref} aria-labelledby={id} className={'dialog' + (wide ? ' dialog-wide' : '')}
+  return <dialog id={id} ref={ref} aria-labelledby={headingId} className={'dialog' + (wide ? ' dialog-wide' : '')}
     onCancel={event => { event.preventDefault(); if (!busy) onClose() }}>
-    <div className="dialog-heading"><h2 id={id}>{t(title)}</h2>
+    <div className="dialog-heading"><h2 id={headingId}>{t(title)}</h2>
       <IconButton title={t('Close')} onClick={onClose} disabled={busy}><X size={20} /></IconButton></div>
     {children}
   </dialog>

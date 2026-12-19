@@ -28,9 +28,9 @@ export function AddRecord({ children, to, onClick }) {
   return to ? <LinkButton to={to}>{content}</LinkButton> : <Button onClick={onClick}>{content}</Button>
 }
 
-export function Capacity({ kind, revision }) {
+export function Capacity({ kind, revision, compact = false }) {
   const resource = useResource(subscriptions.usage, '', true, revision)
-  return <Card className="operation-capacity" title={kind === 'warehouses' ? 'Warehouse capacity' : 'Part capacity'}>
+  return <Card className={'operation-capacity' + (compact ? ' operation-capacity-compact' : '')} title={kind === 'warehouses' ? 'Warehouse capacity' : 'Part capacity'}>
     <ResourceState resource={resource} compact>{data => <CapacityDetails usage={data[kind]} />}</ResourceState>
   </Card>
 }

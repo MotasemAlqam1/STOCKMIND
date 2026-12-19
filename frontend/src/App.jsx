@@ -5,14 +5,20 @@ import { Preferences } from './context/Preferences'
 import { PlatformLayout } from './layouts/PlatformLayout'
 import { AccountStatusPage, GuestRoute, LoginPage, NotFoundPage, PlatformRoute, RegistrationPage } from './pages/auth/AuthPages'
 import { Loading } from './components/ui'
-import { CompaniesList, CompanyDetails, UserDetails, UsersList } from './pages/platform/Directory'
+import { RouteLoadBoundary } from './components/RouteLoadBoundary'
 import { PlanEditor, PlansList } from './pages/platform/Plans'
-import { SubscriptionDetails, SubscriptionEditor, SubscriptionsList } from './pages/platform/Subscriptions'
 import NotificationsPage from './pages/platform/Notifications'
 import { CompanyRoute } from './pages/auth/CompanyAccess'
 import { ChangePasswordPage } from './pages/auth/ChangePassword'
 
 const Dashboard = lazy(() => import('./pages/platform/Dashboard'))
+const CompaniesList = lazy(() => import('./pages/platform/Directory').then(module => ({ default: module.CompaniesList })))
+const CompanyDetails = lazy(() => import('./pages/platform/Directory').then(module => ({ default: module.CompanyDetails })))
+const UsersList = lazy(() => import('./pages/platform/Directory').then(module => ({ default: module.UsersList })))
+const UserDetails = lazy(() => import('./pages/platform/Directory').then(module => ({ default: module.UserDetails })))
+const SubscriptionsList = lazy(() => import('./pages/platform/Subscriptions').then(module => ({ default: module.SubscriptionsList })))
+const SubscriptionDetails = lazy(() => import('./pages/platform/Subscriptions').then(module => ({ default: module.SubscriptionDetails })))
+const SubscriptionEditor = lazy(() => import('./pages/platform/Subscriptions').then(module => ({ default: module.SubscriptionEditor })))
 const ProfilePage = lazy(() => import('./pages/platform/Profile'))
 const PaymentsList = lazy(() => import('./pages/platform/Payments').then(module => ({ default: module.PaymentsList })))
 const PaymentDetails = lazy(() => import('./pages/platform/Payments').then(module => ({ default: module.PaymentDetails })))
@@ -27,7 +33,7 @@ function RecordPage({ page: Page }) {
 export default function App() {
   return <Preferences><AuthProvider>
     <Routes>
-      <Route path="/" element={<Suspense fallback={<Loading />}><LandingPage /></Suspense>} />
+      <Route path="/" element={<RouteLoadBoundary fullPage><LandingPage /></RouteLoadBoundary>} />
       <Route element={<GuestRoute />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register-company" element={<RegistrationPage />} />
@@ -36,7 +42,7 @@ export default function App() {
       <Route path="/change-password" element={<ChangePasswordPage />} />
       <Route path="/forbidden" element={<AccountStatusPage forbidden />} />
       <Route element={<CompanyRoute />}>
-        <Route path="/company/*" element={<Suspense fallback={<Loading />}><CompanyWorkspace /></Suspense>} />
+        <Route path="/company/*" element={<RouteLoadBoundary fullPage><CompanyWorkspace /></RouteLoadBoundary>} />
       </Route>
       <Route element={<PlatformRoute />}>
         <Route path="/platform" element={<PlatformLayout />}>

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Copy } from 'lucide-react'
 import { ActionError, Button, Card, Feedback, LinkButton, PageHeader, ResourceState } from '../../../components/ui'
-import { useLocale } from '../../../context/contexts'
+import { useAuth, useLocale } from '../../../context/contexts'
 import { useResource } from '../../../hooks/useResource'
 import { categories, parts } from '../../../services/catalog'
 import { partName } from '../../../utils/partPresentation.mjs'
@@ -22,11 +22,13 @@ const groups = [
   { title: 'Additional details', fields: partFields.slice(10) },
 ]
 const categoryPicker = { loader: categories.list, get: categories.get }
-const filters = [...standardFilters,
-  { key: 'category_id', render: (value, change) => <RecordPicker name="category_id" label="Category" {...categoryPicker}
-    value={value} onChange={change} clearable activeOnly={false} /> },
-  ...[['sku', 'SKU'], ['barcode', 'Barcode'], ['oem_number', 'OEM number']].map(([key, label]) => ({ key, label, type: 'text', maxLength: 100 })),
-]
+const identifiers = [['sku', 'SKU'], ['barcode', 'Barcode'], ['oem_number', 'OEM number']]
+  .map(([key, label]) => ({ key, label, type: 'text', maxLength: 100 }))
+const categoryIdFilter = { key: 'category_id', label: 'Category ID' }
+const categoryNameFilter = { key: 'category_id', render: (value, change) => <RecordPicker name="category_id" label="Category" {...categoryPicker}
+  value={value} onChange={change} clearable activeOnly={false} /> }
+const adminFilters = [...standardFilters, categoryNameFilter, ...identifiers]
+const idFilters = [...standardFilters, categoryIdFilter, ...identifiers]
 const sorts = [['name', 'Name'], ['sku', 'SKU'], ['manufacturer', 'Manufacturer'], ['id', 'ID'], ['created_at', 'Created at'], ['is_active', 'Status']]
 
 function Vehicle({ row }) {
@@ -40,32 +42,20 @@ function Vehicle({ row }) {
 
 export function PartList() {
   const { language } = useLocale()
-  const labels = useRef(new Map())
-  const list = useCallback(async (query, signal) => {
-    const page = await parts.list(query, signal)
-    const missing = [...new Set(page.data.map(row => row.category_id))].filter(id => !labels.current.has(id))
-    for (let start = 0; start < missing.length && !signal.aborted; start += 8) {
-      await Promise.all(missing.slice(start, start + 8).map(async id => {
-        try {
-          const category = await categories.get(id, signal)
-          if (!signal.aborted) labels.current.set(id, category.name)
-        } catch (error) {
-          if (!signal.aborted && error.response?.status !== 404) throw error
-        }
-      }))
-    }
-    return { ...page, data: page.data.map(row => ({ ...row, categoryLabel: labels.current.get(row.category_id) })) }
-  }, [])
-
-  return <OperationsList className="operation-parts-list" title="Auto parts" description="Manage part identification, vehicle compatibility, and catalog status." loader={list}
-    actions={<AddRecord to={`${base}/new`}>Add part</AddRecord>} filters={filters} sorts={sorts} feedback={<Capacity kind="parts" />}
+  const { user } = useAuth()
+  // This workspace admits Company Admins, whose category access is fixed by role.
+  const administersCatalog = user?.role === 'company_admin'
+  const addPart = administersCatalog && <AddRecord to={`${base}/new`}>Add part</AddRecord>
+  return <OperationsList className="operation-parts-list" title="Auto parts" description="Manage part identification, vehicle compatibility, and catalog status." loader={parts.list}
+    actions={addPart} filters={administersCatalog ? adminFilters : idFilters} sorts={sorts}
+    feedback={administersCatalog && <Capacity kind="parts" compact />} emptyTitle="No parts yet" emptyAction={addPart}
     columns={[
       { label: 'Name', wide: true, render: row => <div className="part-catalog-name">
         <PartPhoto record={row} thumbnail />
         <Link to={`${base}/${row.id}`} className="inline-link operation-inline"><bdi>{partName(row, language)}</bdi></Link>
       </div> },
       { label: 'SKU', render: row => <Identifier value={row.sku} /> },
-      { label: 'Category', render: row => <bdi>{row.categoryLabel ?? `#${row.category_id}`}</bdi> },
+      { label: 'Category', render: row => row.category_name ? <bdi>{row.category_name}</bdi> : <Identifier value={`#${row.category_id}`} /> },
       { label: 'OEM number', render: row => <Identifier value={row.oem_number} /> },
       { label: 'Barcode', render: row => <Identifier value={row.barcode} /> },
       { label: 'Manufacturer', render: row => <bdi>{row.manufacturer ?? '—'}</bdi> },

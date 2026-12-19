@@ -1,6 +1,38 @@
+@font-face {
+  font-family: "Stockmind Inter";
+  src: url("./pages/landing/fonts/inter-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Stockmind Plex Arabic";
+  src: url("./pages/landing/fonts/ibm-plex-arabic-400.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: "Stockmind Plex Arabic";
+  src: url("./pages/landing/fonts/ibm-plex-arabic-600.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500 600;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: "Stockmind Plex Arabic";
+  src: url("./pages/landing/fonts/ibm-plex-arabic-700.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 650 800;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC;
+}
+
 :root {
-  --font-latin: Inter, "Segoe UI", system-ui, sans-serif;
-  --font-arabic: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  --font-latin: "Stockmind Inter", "Segoe UI", system-ui, sans-serif;
+  --font-arabic: "Stockmind Plex Arabic", "Stockmind Inter", "Segoe UI", Tahoma, sans-serif;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -25,7 +57,86 @@
   --public-width: 1248px;
   --public-gutter: clamp(16px, 3.4vw, 48px);
   --focus-color: var(--primary-ink);
+  --focus-width: 2px;
+  --focus-offset: 3px;
+  --table-block: 11px;
+  --table-inline: var(--space-4);
+  --table-highlight: #f3f6ff;
+  --background: #f3f5f9;
+  --surface: #fff;
+  --surface-elevated: #edf1f8;
+  --heading: #131d31;
+  --body: #384760;
+  --muted: #52627c;
+  --border: #dbe2ee;
+  --input-border: #8999b0;
+  --primary: #3155c9;
+  --primary-ink: #2546b0;
+  --primary-soft: #eaf0ff;
+  --selected: #dbe6ff;
+  --action: #294bc2;
+  --action-hover: #1e3caa;
+  --on-action: #fff;
+  --success: #056344;
+  --success-soft: #e5f6ed;
+  --warning: #874107;
+  --warning-soft: #fff2db;
+  --danger: #a82936;
+  --danger-soft: #fff0f1;
+  --violet: #6437a9;
+  --violet-soft: #f2ebfc;
+  --sidebar: #111d35;
+  --sidebar-text: #cbd5e8;
+  --sidebar-hover: #233451;
+  --sidebar-selected: #293f73;
+  --sidebar-accent: #b7ceff;
+  --sidebar-divider: #334562;
+  --chart-1: #3155c9;
+  --chart-2: #087550;
+  --chart-3: #754cba;
+  --chart-4: #ad5509;
+  --chart-5: #bc4054;
+  --shadow: 0 1px 2px #1728440d, 0 3px 12px #17284406;
+  --radius: 12px;
+  --scrim: #0b14248f;
   font-family: var(--font-latin);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0b1424;
+  --surface: #111c30;
+  --surface-elevated: #1b2940;
+  --heading: #f0f4ff;
+  --body: #cbdaef;
+  --muted: #a9b9d2;
+  --border: #30405c;
+  --input-border: #697d9d;
+  --table-highlight: #1a2a47;
+  --primary: #95afff;
+  --primary-ink: #b6c9ff;
+  --primary-soft: #1f3057;
+  --selected: #293d68;
+  --action: #a3baff;
+  --action-hover: #b8caff;
+  --on-action: #101e3d;
+  --success: #88e4bc;
+  --success-soft: #15372f;
+  --warning: #ffce80;
+  --warning-soft: #3a2c1f;
+  --danger: #ffacb3;
+  --danger-soft: #40202c;
+  --violet: #d1bbff;
+  --violet-soft: #302248;
+  --sidebar: #0c1628;
+  --sidebar-hover: #1e2d48;
+  --sidebar-selected: #263d6d;
+  --chart-1: #98b2ff;
+  --chart-2: #77d9b0;
+  --chart-3: #bea5ff;
+  --chart-4: #ffc375;
+  --chart-5: #f895a4;
+  --shadow: 0 1px 2px #0003;
 }
 
 html[lang="ar"] {
@@ -35,6 +146,10 @@ html[lang="ar"] {
 }
 
 :is(.landing, .auth-layout, .platform-shell) :focus-visible { outline-color: var(--focus-color); }
-.platform-shell .sidebar { --focus-color: #93c5fd; }
+.platform-shell .sidebar { --focus-color: var(--sidebar-accent); }
 :is(.landing, .auth-layout, .platform-shell) .brand { direction: ltr; font-family: var(--font-latin); font-weight: 700; }
 :is(.landing, .auth-layout, .platform-shell) :is(.button, .language-button) { border-radius: var(--control-radius); }
+
+@media (max-width: 760px) {
+  :root { --table-inline: var(--space-3); }
+}

@@ -10,6 +10,15 @@ import { procurementArabic, procurementEnglish } from '../locales/procurement'
 import { paymentsAiArabic } from '../locales/paymentsAi'
 import { dateTime, money } from '../utils/format'
 
+const publicTitles = {
+  '/': ['Smart Auto Parts Warehouse Management', 'إدارة ذكية لمستودعات قطع السيارات'],
+  '/login': ['Sign in', 'تسجيل الدخول'],
+  '/register-company': ['Register a company', 'تسجيل شركة'],
+  '/change-password': ['Change password', 'تغيير كلمة المرور'],
+  '/account-status': ['Company account status', 'حالة حساب الشركة'],
+  '/forbidden': ['Access denied', 'الوصول مرفوض'],
+}
+
 export function Preferences({ children }) {
   const { pathname } = useLocation()
   const companyArea = pathname.startsWith('/company') || ['/account-status', '/change-password'].includes(pathname)
@@ -29,8 +38,8 @@ export function Preferences({ children }) {
   }, [language])
 
   useEffect(() => {
-    const englishTitle = pathname === '/' ? 'Smart Auto Parts Warehouse Management' : companyArea ? 'Company Administration' : 'Platform Administration'
-    const arabicTitle = pathname === '/' ? 'إدارة ذكية لمستودعات قطع السيارات' : companyArea ? 'إدارة الشركة' : 'إدارة المنصة'
+    const [englishTitle, arabicTitle] = publicTitles[pathname] ?? (companyArea ? ['Company Administration', 'إدارة الشركة']
+      : pathname.startsWith('/platform') ? ['Platform Administration', 'إدارة المنصة'] : ['Page not found', 'الصفحة غير موجودة'])
     const title = language === 'ar' ? arabicTitle : englishTitle
     document.title = 'STOCKMIND · ' + title
   }, [companyArea, language, pathname])

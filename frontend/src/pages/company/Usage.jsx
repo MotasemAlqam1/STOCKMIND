@@ -15,10 +15,12 @@ export function CapacityDetails({ usage }) {
     : usage.limit_state === 'unknown' ? 'Capacity unknown'
     : usage.available === 0 ? 'Capacity reached' : 'Capacity available'
 
-  return <div className="stack company-capacity">
-    <strong>{t(status)}</strong>
-    {usage.limit_state === 'finite' && <progress aria-label={t('Purchased capacity usage')}
-      value={Math.min(usage.used, usage.limit)} max={usage.limit} />}
+  return <div className="stack company-capacity" data-capacity={usage.over_limit || usage.available === 0 ? 'limited' : undefined}>
+    <div className="capacity-indicator">
+      <strong>{t(status)}</strong>
+      {usage.limit_state === 'finite' && <progress aria-label={t('Purchased capacity usage')}
+        value={Math.min(usage.used, usage.limit)} max={usage.limit} />}
+    </div>
     <Details items={[
       ['In use', number(usage.used)],
       ['Purchased limit', usage.limit_state === 'finite' ? number(usage.limit) : t(usage.limit_state === 'unlimited' ? 'Unlimited' : 'Unknown')],

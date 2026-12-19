@@ -1,4 +1,5 @@
 import { partName } from '../../../utils/partPresentation.mjs'
+import { shelfLabel } from '../../../utils/locationPresentation.mjs'
 import { Link, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
 import { ListPage } from '../../../components/ListPage'
 import { Card, Details, LinkButton, PageHeader, ResourceState } from '../../../components/ui'
@@ -18,7 +19,8 @@ const historyFilters = [...scope, { key: 'movement_type', label: 'Movement type'
   { key: 'until', label: 'Before (UTC)', type: 'datetime-local' }]
 
 function ShelfLabel({ shelf }) {
-  return shelf ? <bdi>{shelf.warehouse?.name} / {shelf.floor?.name} / {shelf.code}</bdi> : '—'
+  const { number } = useLocale()
+  return shelf ? <bdi>{shelfLabel(shelf, number)}</bdi> : '—'
 }
 
 function PartLabel({ part }) {

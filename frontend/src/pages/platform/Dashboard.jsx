@@ -6,7 +6,7 @@ import { useAuth, useLocale } from '../../context/contexts'
 import { useResource } from '../../hooks/useResource'
 import { dashboard } from '../../services/platform'
 import { monthName } from '../../utils/format'
-import { Badge, Card, Empty, PageHeader, ResourceError } from '../../components/ui'
+import { Badge, Card, Empty, MetricCard, PageHeader, ResourceError } from '../../components/ui'
 import { DateRangeFilter } from '../../components/DateRangeFilter'
 import './dashboard.css'
 
@@ -17,18 +17,6 @@ const statusColors = {
   suspended: 'var(--chart-3)',
   cancelled: 'var(--chart-3)',
   expired: 'var(--muted)',
-}
-
-function Stat({ label, value, detail, icon: Icon, tone, to }) {
-  const { t, number } = useLocale()
-  return <Link className="stat-card" to={to}>
-    <div className="dashboard-stat-head">
-      <span className="stat-label">{t(label)}</span>
-      <span className={'stat-icon stat-' + tone}><Icon size={17} aria-hidden="true" /></span>
-    </div>
-    <strong><bdi>{number(value)}</bdi></strong>
-    <span className="stat-detail">{detail}</span>
-  </Link>
 }
 
 function ChartCard({ title, children, empty, period = false }) {
@@ -45,7 +33,7 @@ function StatusChart({ title, statuses }) {
   return <ChartCard title={title} empty={!total}><div className="donut-wrap">
     <div className="donut" aria-hidden="true">
       <ResponsiveContainer width="100%" height="100%">
-        <PieChart accessibilityLayer={false}><Pie data={rows} dataKey="value" nameKey="name" innerRadius="65%" outerRadius="85%" stroke="none" paddingAngle={3} isAnimationActive={false}>
+        <PieChart accessibilityLayer={false}><Pie data={rows} dataKey="value" nameKey="name" innerRadius="65%" outerRadius="85%" stroke="none" paddingAngle={3} isAnimationActive={false} rootTabIndex={-1}>
           {rows.map(row => <Cell key={row.name} fill={row.color} />)}
         </Pie><Tooltip contentStyle={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--heading)' }} /></PieChart>
       </ResponsiveContainer>
@@ -165,10 +153,10 @@ function PlatformDashboard() {
         {resource.loading ? t('Updating dashboard. Showing the last loaded range.') : ''}
       </span>
       <div className="stat-grid">
-        <Stat label="Total companies" value={data.companies.total} detail={t('{count} active', { count: number(data.companies.active) })} icon={Building2} tone="blue" to="/platform/companies" />
-        <Stat label="Pending approvals" value={data.companies.pending} detail={t('{count} suspended', { count: number(data.companies.suspended) })} icon={ClipboardCheck} tone="amber" to="/platform/companies?status=pending" />
-        <Stat label="Company users" value={data.users.total} detail={t('{count} active', { count: number(data.users.active) })} icon={Users} tone="violet" to="/platform/users" />
-        <Stat label="Active subscriptions" value={data.subscriptions.active} detail={t('{count} expiring in 30 days', { count: number(data.subscriptions.expiring_within_30_days) })} icon={ScrollText} tone="green" to="/platform/subscriptions?status=active" />
+        <MetricCard label="Total companies" value={data.companies.total} detail={t('{count} active', { count: number(data.companies.active) })} icon={Building2} tone="blue" to="/platform/companies" />
+        <MetricCard label="Pending approvals" value={data.companies.pending} detail={t('{count} suspended', { count: number(data.companies.suspended) })} icon={ClipboardCheck} tone="amber" to="/platform/companies?status=pending" />
+        <MetricCard label="Company users" value={data.users.total} detail={t('{count} active', { count: number(data.users.active) })} icon={Users} tone="violet" to="/platform/users" />
+        <MetricCard label="Active subscriptions" value={data.subscriptions.active} detail={t('{count} expiring in 30 days', { count: number(data.subscriptions.expiring_within_30_days) })} icon={ScrollText} tone="green" to="/platform/subscriptions?status=active" />
       </div>
       <div className="section-heading"><h2>{t('Platform analytics')}</h2>
         <span>{t('Displayed range')} · {date(data.range.from)} – {date(data.range.to)}</span>

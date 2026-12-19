@@ -1,12 +1,13 @@
 import { partName } from '../../../utils/partPresentation.mjs'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Button, Field, InputField, Pagination, ResourceState } from '../../../components/ui'
 import { useLocale } from '../../../context/contexts'
 import { useResource } from '../../../hooks/useResource'
 
-export function RecordPicker({ label, name, loader, get, value, current, onChange, error, activeOnly = true, clearable = false, searchable = true }) {
+export function RecordPicker({ label, name, loader, get, value, current, getLabel, onChange, error, activeOnly = true, clearable = false, searchable = true }) {
   const { t, language } = useLocale()
   const resultsId = useId()
+  const trigger = useRef(null)
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState({ search: '', page: 1 })
@@ -15,6 +16,8 @@ export function RecordPicker({ label, name, loader, get, value, current, onChang
     : value && String(current?.id) === String(value) ? current : null
   const unresolved = useResource(get, value, Boolean(value && !selected && get))
   const record = selected ?? unresolved.data
+  const labelFor = getLabel ?? (row => partName(row, language) ?? row.code)
+  const selection = record ? labelFor(record) : value ? `#${value}` : ''
   const resource = useResource(loader, new URLSearchParams({ page: query.page, per_page: 15,
     ...(activeOnly && { is_active: 1 }), ...(query.search && { search: query.search }),
   }).toString(), open)
@@ -25,10 +28,21 @@ export function RecordPicker({ label, name, loader, get, value, current, onChang
     setQuery({ search: keyword, page: 1 })
   }
 
-  return <div className="stack compact-gap operation-picker">
-    <Field label={label} error={error}>{attributes => <Button {...attributes} name={name} variant="secondary"
+  function close() {
+    setOpen(false)
+    trigger.current?.focus()
+  }
+
+  return <div className="stack compact-gap operation-picker" onKeyDown={event => {
+    if (event.key !== 'Escape' || !open) return
+    event.preventDefault()
+    event.stopPropagation()
+    close()
+  }}>
+    <Field label={label} error={error}>{attributes => <Button {...attributes} ref={trigger} name={name} variant="secondary"
+      aria-label={`${t(label)} · ${selection || t('Choose a record')}`}
       aria-controls={open ? resultsId : undefined} aria-expanded={open} onClick={() => setOpen(state => !state)}>
-      {record ? <bdi>{partName(record, language) ?? record.code}</bdi> : value ? <bdi dir="ltr">#{value}</bdi> : t('Choose a record')}
+      {selection ? <bdi dir={record ? undefined : 'ltr'}>{selection}</bdi> : t('Choose a record')}
     </Button>}</Field>
     {clearable && value && <Button variant="ghost" onClick={() => { setChosen(null); onChange('') }}>{t('Clear selection')}</Button>}
     {open && <div id={resultsId} className="operation-picker-results stack compact-gap">
@@ -40,9 +54,8 @@ export function RecordPicker({ label, name, loader, get, value, current, onChang
       <ResourceState resource={resource} compact>{data => <>
         {data.data.length ? <ul className="operation-choices">{data.data.map(row => <li key={row.id}>
           <Button variant="ghost" aria-pressed={String(value) === String(row.id)} onClick={() => {
-            setChosen(row); onChange(String(row.id), row); setOpen(false)
-            document.getElementById(resultsId)?.parentElement.querySelector('button[aria-expanded]')?.focus()
-          }}><bdi>{partName(row, language) ?? row.code}</bdi>{row.sku && <small><bdi dir="ltr">{row.sku}</bdi></small>}</Button>
+            setChosen(row); onChange(String(row.id), row); close()
+          }}><bdi>{labelFor(row)}</bdi>{row.sku && <small><bdi dir="ltr">{row.sku}</bdi></small>}</Button>
         </li>)}</ul> : <p className="muted">{t('No records found')}</p>}
         {data.meta.last_page > 1 && <Pagination page={data.meta.current_page} last={data.meta.last_page} total={data.meta.total}
           onPage={page => setQuery(previous => ({ ...previous, page }))} />}

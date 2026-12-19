@@ -68,6 +68,12 @@
   border-radius: 7px;
 }
 .workspace :is(.platform-dashboard, .company-dashboard) .stat-card > strong { font-size: 1.75rem; line-height: 1.15; }
+.workspace :is(.platform-dashboard, .company-dashboard) .metric-card { grid-template-rows: auto; gap: var(--space-2); align-content: start; min-block-size: 128px; text-decoration: none; }
+.metric-card .metric-link-icon { color: var(--muted); flex: none; }
+.metric-card:hover .metric-link-icon, .metric-card:focus-visible .metric-link-icon { color: var(--primary-ink); }
+.metric-card .stat-label { font-size: var(--type-label); }
+.workspace :is(.platform-dashboard, .company-dashboard) .metric-card > strong { font-size: clamp(1.5rem, 2.3vw, 2.15rem); letter-spacing: -.035em; }
+[lang="ar"] .workspace :is(.platform-dashboard, .company-dashboard) .metric-card > strong { letter-spacing: normal; }
 .platform-dashboard .stat-detail { font-size: var(--type-caption); }
 :is(.platform-dashboard, .company-dashboard) :is(.stat-label, .stat-detail) { overflow-wrap: anywhere; }
 

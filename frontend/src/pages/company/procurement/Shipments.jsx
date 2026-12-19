@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { shelfLabel } from '../../../utils/locationPresentation.mjs'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ListPage } from '../../../components/ListPage'
 import { Badge, Button, Card, DataTable, Details, Dialog, Feedback, InputField, LinkButton, PageHeader, ResourceState, Submit, TextareaField } from '../../../components/ui'
@@ -116,7 +117,7 @@ function ShipmentSummary({ shipment, refresh, feedback }) {
         ['Allocated quantity', 'allocated_quantity']].map(([label, key]) => ({ label, render: item => number(item[key]) })),
       { label: 'Rejection reason', wide: true, render: item => item.rejection_reason ?? '—' },
       { label: 'Destinations', wide: true, render: item => item.allocations.length ? <ul>{item.allocations.map(row => <li key={row.id}>
-        <Reference>{row.shelf.warehouse.name} / {row.shelf.floor.name} / {row.shelf.code}</Reference> · {number(row.quantity)}
+        <Reference>{shelfLabel(row.shelf, number)}</Reference> · {number(row.quantity)}
       </li>)}</ul> : '—' },
     ]} /></Card>
     {shipment.confirmation && <ConfirmationReceipt receipt={shipment.confirmation} />}
@@ -170,7 +171,7 @@ function ConfirmationDialog({ shipment, close, reload, success }) {
         ['Allocations', number(howMany)],
       ]} />
       {howMany ? <ul>{shipment.items.flatMap(item => item.allocations.map(row => <li key={row.id}>
-        <Reference>#{item.part_id} · {row.shelf.warehouse.name} / {row.shelf.floor.name} / {row.shelf.code}</Reference> · {number(row.quantity)}
+        <Reference>#{item.part_id} · {shelfLabel(row.shelf, number)}</Reference> · {number(row.quantity)}
       </li>))}</ul> : null}
       <p className="muted">{t('Confirming posts the accepted units and locks the worksheet.')}</p>
       {retry && <p role="status" className="notice">{t('Retry uses the same reviewed revision. Check shipment status if the result is unclear.')}</p>}

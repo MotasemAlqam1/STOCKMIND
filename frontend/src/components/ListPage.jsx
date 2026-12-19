@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { FileSearch, Search, SlidersHorizontal } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { useLocale } from '../context/contexts'
@@ -45,13 +45,14 @@ export function FilterField({ config, value, change }) {
 }
 
 export function ListPage({ title, description, loader, filters = [], sorts, columns, actions, customTable, revision = 0, feedback,
-  embedded = false, defaultSort = 'created_at', defaultDirection = 'desc', searchMinimum = 0, className = '', dateMode, emptyTitle, toolbarFilter }) {
+  embedded = false, defaultSort = 'created_at', defaultDirection = 'desc', searchMinimum = 0, className = '', dateMode, emptyTitle, emptyAction, toolbarFilter }) {
   const { t, number } = useLocale()
   const [params, setParams] = useSearchParams()
   const [expanded, setExpanded] = useState(false)
   const [cleared, setCleared] = useState(0)
   const filtersButton = useRef(null)
   const closeFiltersButton = useRef(null)
+  const filtersId = useId()
   const keys = [...filters.map(filter => filter.key), 'sort', 'direction', 'page', 'per_page']
   const query = new URLSearchParams()
   keys.forEach(key => {
@@ -129,32 +130,33 @@ export function ListPage({ title, description, loader, filters = [], sorts, colu
   return <div className={(embedded ? 'stack ' : 'stack page-stack ') + (toolbarFilter ? 'management-page ' : '') + className}>
     {!embedded && <PageHeader title={title} description={description} actions={actions} />}
     {feedback}
-    <Card title={embedded ? title : undefined} actions={embedded ? actions : undefined}>
+    <Card className="list-card" title={embedded ? title : undefined} actions={embedded ? actions : undefined}>
       <div className="list-toolbar">
         {searchable && <SearchFilter key={cleared} minimum={searchMinimum} value={params.get('search') ?? ''} onSearch={value => change('search', value)} />}
         {primary && <div className="toolbar-primary"><FilterField config={primary} value={params.get(primary.key) ?? ''}
           change={value => change(primary.key, value)} /></div>}
         <div className="toolbar-actions">
           <Button ref={filtersButton} variant="secondary" aria-expanded={toolbarFilter ? expanded : filtersOpen} aria-haspopup={toolbarFilter ? 'dialog' : undefined}
+            aria-controls={toolbarFilter ? (expanded ? filtersId : undefined) : (showInline ? filtersId : undefined)}
             onClick={() => setExpanded(toolbarFilter ? !expanded : !filtersOpen)}>
             <SlidersHorizontal size={16} aria-hidden="true" />{t('Filters')}
-            {toolbarFilter && advancedCount > 0 && <span className="badge">{number(advancedCount)}</span>}
+            {advancedCount > 0 && <span className="filter-count">{number(advancedCount)}</span>}
           </Button>
           {!!query.toString() && <Button variant="ghost" onClick={clearFilters}>{t('Clear filters')}</Button>}
         </div>
       </div>
-      {showInline && advancedFilters}
+      {showInline && <div id={filtersId}>{advancedFilters}</div>}
       {refreshing && <p className="management-refreshing" role="status">{t('Updating results…')}</p>}
       {!dateRejection && <ResourceState resource={refreshing ? { ...resource, loading: false } : resource}>{data => <>
         {!data.data.length && filtered ? <Empty title="No results match your filters" detail="Try changing or clearing your filters."
           icon={FileSearch} action={<Button variant="ghost" onClick={clearFilters}>{t('Clear filters')}</Button>} />
-          : !data.data.length && emptyTitle ? <Empty title={emptyTitle} />
-            : customTable ? customTable(data.data) : <DataTable columns={columns} rows={data.data} />}
+          : !data.data.length && emptyTitle ? <Empty title={emptyTitle} action={emptyAction} />
+            : customTable ? customTable(data.data) : <DataTable columns={columns} rows={data.data} label={title} />}
         {data.meta && <Pagination page={data.meta.current_page} last={data.meta.last_page} total={data.meta.total}
           loading={resource.loading} onPage={page => change('page', String(page))} />}
       </>}</ResourceState>}
     </Card>
-    {toolbarFilter && expanded && <Dialog title="Filters" onClose={() => setExpanded(false)} wide>
+    {toolbarFilter && expanded && <Dialog id={filtersId} title="Filters" onClose={() => setExpanded(false)} wide>
       <div className="management-filter-body">{advancedFilters}</div>
       <div className="dialog-actions management-filter-footer">
         {!!query.toString() && <Button variant="ghost" onClick={clearFilters}>{t('Clear filters')}</Button>}

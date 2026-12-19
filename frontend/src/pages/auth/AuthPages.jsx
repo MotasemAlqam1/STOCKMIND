@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, Bell, Building2, CircleCheck, CreditCard, LockKeyhole, LogOut, Receipt, RefreshCw, ShieldCheck, UserRound } from 'lucide-react'
+import { ArrowRight, Bell, Boxes, Building2, CircleCheck, ClipboardList, CreditCard, LockKeyhole, LogOut, Receipt, RefreshCw, UserRound, Warehouse } from 'lucide-react'
 import { Link, Navigate, Outlet, useNavigate } from 'react-router'
 import { useAuth, useLocale } from '../../context/contexts'
 import { useAction } from '../../hooks/useAction'
@@ -12,7 +12,7 @@ import './auth.css'
 
 export function PublicShell({ children, tenant = false, accountStatus = false }) {
   const { t, language } = useLocale()
-  const productTitle = language === 'ar' ? 'مخزون ذكي لقطع السيارات' : 'Smart inventory for auto parts'
+  const productTitle = language === 'ar' ? 'مساحة عمل لمخزون قطع السيارات' : 'A workspace for auto parts inventory'
   const productDetails = language === 'ar'
     ? 'أدر المستودعات وحركات المخزون والمشتريات في مساحة عمل واحدة.'
     : 'Manage warehouses, stock movements and purchasing in one workspace.'
@@ -22,8 +22,11 @@ export function PublicShell({ children, tenant = false, accountStatus = false })
       <div className="auth-intro">
         <h2>{tenant ? t('Company administration') : productTitle}</h2>
         <p>{tenant ? t('Manage your company account and access.') : productDetails}</p>
+        {!tenant && <ul className="auth-capabilities">
+          {[[Warehouse, 'Warehouses'], [Boxes, 'Inventory'], [ClipboardList, 'Purchase orders']].map(([Icon, label]) =>
+            <li key={label}><Icon size={16} aria-hidden="true" />{t(label)}</li>)}
+        </ul>}
       </div>
-      <div className="auth-secure"><ShieldCheck size={17} aria-hidden="true" />{t('Secure account access')}</div>
     </aside>
     <main className="auth-main">
       <div className="auth-header"><Link className="auth-mobile-brand" to="/"><Brand /></Link><PreferencesControls /></div>
@@ -44,9 +47,8 @@ export function LoginPage() {
   }
 
   return <PublicShell><div className="auth-form">
-    <span className="auth-icon"><LockKeyhole size={23} /></span>
+    <span className="auth-icon" aria-hidden="true"><LockKeyhole size={23} /></span>
     <h1>{t('Sign in to STOCKMIND')}</h1>
-    <p className="muted">{t('Use your account credentials to continue.')}</p>
     <form className="stack" onSubmit={submit}>
       <InputField label="Email address" name="email" type="email" dir="ltr" autoComplete="username" required maxLength={255} error={action.error?.fields.email} />
       <PasswordField name="password" autoComplete="current-password" required maxLength={72} error={action.error?.fields.password} />
@@ -76,7 +78,7 @@ export function RegistrationPage() {
   }
 
   return <PublicShell><div className="auth-form registration">
-    <span className="auth-icon">{submitted ? <CircleCheck size={23} /> : <Building2 size={23} />}</span>
+    <span className="auth-icon" aria-hidden="true">{submitted ? <CircleCheck size={23} /> : <Building2 size={23} />}</span>
     {submitted
       ? <><h1>{t('Registration submitted')}</h1><p className="muted">{t('Your company is awaiting approval. You can sign in to check its status.')}</p>
         <LinkButton to="/login">{t('Go to sign in')}<ArrowRight size={16} className="directional" /></LinkButton></>
@@ -155,7 +157,7 @@ export function AccountStatusPage({ forbidden = false }) {
     : forced ? 'Change your temporary password to continue.'
     : status?.operations_allowed ? 'Company operations are available.'
     : status ? companyReasons[status.company_status] ?? subscriptionReasons[status.subscription_state] ?? 'Company operations are unavailable.'
-    : isCompany ? null : 'Your employee workspace will be available in a later milestone.'
+    : isCompany ? null : 'This employee account uses the operational API.'
 
   return <PublicShell tenant={!denied} accountStatus><div className="auth-form account-status-panel">
     <header className="account-status-heading">

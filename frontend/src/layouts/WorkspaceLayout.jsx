@@ -1,11 +1,12 @@
 import { Fragment, useState } from 'react'
-import { Bell, ChevronDown, ChevronLeft, LogOut, Menu, Settings } from 'lucide-react'
+import { Bell, Building2, ChevronDown, ChevronLeft, LogOut, Menu, Settings, ShieldCheck } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth, useLocale } from '../context/contexts'
 import { useAction } from '../hooks/useAction'
 import { useResource } from '../hooks/useResource'
 import { intelligenceAlertType } from '../services/intelligence'
 import { ActionError, Brand, Button, Dialog, Empty, IconButton, ResourceState } from '../components/ui'
+import { RouteLoadBoundary } from '../components/RouteLoadBoundary'
 import { PreferencesControls } from '../components/PreferencesControls'
 import './workspace.css'
 import './platform-management.css'
@@ -28,10 +29,12 @@ function NotificationPreview({ count, revision, notifications, base }) {
   const { t, number, date } = useLocale()
   const [opened, setOpened] = useState(false)
   const items = useResource(notifications.list, 'per_page=4', opened, revision)
+  const unreadBadge = count > 99 ? '99+' : number(count)
+  const label = count > 0 ? `${t('Notifications')}, ${t('{count} unread', { count: unreadBadge })}` : t('Notifications')
   return <details className="dropdown notification-menu" onToggle={event => setOpened(event.currentTarget.open)}>
-    <summary className="icon-button notification-trigger" aria-label={t('Notifications')}>
+    <summary className="icon-button notification-trigger" aria-label={label}>
       <Bell size={19} aria-hidden="true" />
-      {count > 0 && <span className="unread-dot">{count > 99 ? '99+' : number(count)}</span>}
+      {count > 0 && <span className="unread-dot">{unreadBadge}</span>}
     </summary>
     <div className="dropdown-panel">
       <div className="dropdown-heading"><strong>{t('Notifications')}</strong>{count != null && <span>{t('{count} unread', { count: number(count) })}</span>}</div>
@@ -60,6 +63,8 @@ export function WorkspaceLayout({ base, label, navLabel, sections, notifications
   const initials = user?.name?.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase() ?? ''
   const platform = base === '/platform'
   const companyManagement = base === '/company' && !/^\/company\/dashboard\/?$/i.test(location.pathname)
+  const workspaceName = platform ? t(label) : user?.company?.name ?? t(label)
+  const IdentityIcon = platform ? ShieldCheck : Building2
 
   return <div className={'platform-shell' + (platform ? ' platform-admin-shell' : '') + (collapsed ? ' rail' : '')}>
     <a href="#workspace-content" className="skip-link">{t('Skip to content')}</a>
@@ -68,10 +73,10 @@ export function WorkspaceLayout({ base, label, navLabel, sections, notifications
         <IconButton title={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')} aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>
           <ChevronLeft size={18} className="directional rail-arrow" />
         </IconButton></div>
-      {platform ? <div className="sidebar-account">
-        <span className="avatar" aria-hidden="true">{initials}</span>
-        <div><strong><bdi>{user?.name}</bdi></strong><small>{t(user?.role)}</small></div>
-      </div> : <div className="sidebar-label">{t(label)}</div>}
+      <div className="workspace-identity" title={workspaceName}>
+        <span className="workspace-identity-icon"><IdentityIcon size={17} aria-hidden="true" /></span>
+        <div><bdi>{workspaceName}</bdi>{!platform && <small>{t(label)}</small>}</div>
+      </div>
       <Navigation sections={sections} base={base} label={navLabel} compact={collapsed} />
     </aside>
     {drawerFor === location.key && <Dialog title="Navigation" onClose={() => setDrawerFor(null)}>
@@ -84,12 +89,15 @@ export function WorkspaceLayout({ base, label, navLabel, sections, notifications
             <Menu size={22} />
           </IconButton>
         </span>
+        <span className="workspace-context"><bdi>{workspaceName}</bdi></span>
         <div className="topbar-actions">
           <PreferencesControls />
           <NotificationPreview key={location.key} count={unread.data} revision={revision} notifications={notifications} base={base} />
           <details className="dropdown account-menu">
-            <summary className="account-trigger" aria-label={t('Account menu')}>
-              <span className="avatar" aria-hidden="true">{initials}</span><span className="account-name"><strong><bdi>{user?.name}</bdi></strong><small>{t(user?.role)}</small></span>
+            <summary className="account-trigger">
+              <span className="sr-only">{t('Account menu')}{' '}</span>
+              <span className="avatar" aria-hidden="true">{initials}</span>
+              <span className="account-name"><strong><bdi>{user?.name}</bdi></strong>{' '}<small>{t(user?.role)}</small></span>
               <ChevronDown size={15} aria-hidden="true" />
             </summary>
             <div className="dropdown-panel">
@@ -101,7 +109,7 @@ export function WorkspaceLayout({ base, label, navLabel, sections, notifications
       </header>
       <main id="workspace-content" className={companyManagement ? 'workspace-content management-page company-management' : 'workspace-content'} tabIndex={-1}>
         <ActionError error={action.error} />
-        <Outlet context={{ refreshUnread }} />
+        <RouteLoadBoundary><Outlet context={{ refreshUnread }} /></RouteLoadBoundary>
       </main>
     </div>
   </div>

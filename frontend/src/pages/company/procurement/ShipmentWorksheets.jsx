@@ -1,4 +1,5 @@
 import { partName } from '../../../utils/partPresentation.mjs'
+import { floorLabel } from '../../../utils/locationPresentation.mjs'
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Button, Card, Details, InputField, PageHeader, ResourceState, Submit, TextareaField } from '../../../components/ui'
@@ -176,7 +177,7 @@ function Allocation({ shipment, order, reload }) {
 }
 
 function Destination({ row, index, position, errors, update, remove }) {
-  const { t } = useLocale()
+  const { t, number } = useLocale()
   const warehouse = row.warehouse?.id
   const floor = row.floor?.id
   const loadFloors = useCallback((query, signal) => floors.list(warehouse, query, signal), [warehouse])
@@ -185,6 +186,7 @@ function Destination({ row, index, position, errors, update, remove }) {
     <RecordPicker label="Warehouse" loader={warehouses.list} value={warehouse ?? ''} current={row.warehouse}
       onChange={(_, value) => update({ warehouse: value, floor: null, shelf: null })} />
     {warehouse && <RecordPicker key={warehouse} label="Floor" loader={loadFloors} value={floor ?? ''} current={row.floor}
+      getLabel={row => floorLabel(row, number)}
       onChange={(_, value) => update({ floor: value, shelf: null })} />}
     {floor && <RecordPicker key={warehouse + '/' + floor} label="Shelf" loader={loadShelves} value={row.shelf?.id ?? ''} current={row.shelf}
       error={errors?.['allocations.' + position + '.shelf_id']} onChange={(_, value) => update({ shelf: value })} />}

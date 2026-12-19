@@ -1,4 +1,5 @@
 import { partName } from '../../../utils/partPresentation.mjs'
+import { floorLabel, shelfLabel } from '../../../utils/locationPresentation.mjs'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ActionError, Button, Card, Details, Dialog, InputField, PageHeader, ResourceState, SelectField, Submit, TextareaField } from '../../../components/ui'
@@ -12,19 +13,20 @@ import { RecordPicker } from '../operations/RecordPicker'
 import { clearPendingStock, readPendingStock, retainPendingStock } from './pendingStock'
 import { base, MAX_QUANTITY, operations, reasons } from './stockOptions'
 
-const emptyLocation = { warehouse: '', floor: '', shelf: '', labels: [] }
+const emptyLocation = { warehouse: '', floor: '', shelf: '', location: null }
 
 function LocationPicker({ title, value, change, error }) {
+  const { number } = useLocale()
   const loadFloors = useCallback((query, signal) => floors.list(value.warehouse, query, signal), [value.warehouse])
   const loadShelves = useCallback((query, signal) => shelves.list(value.warehouse, value.floor, query, signal), [value.warehouse, value.floor])
   return <Card title={title} className="operation-form-card">
     <div className="form-grid">
       <RecordPicker label="Warehouse" loader={warehouses.list} value={value.warehouse} onChange={(warehouse, row) =>
-        change({ ...emptyLocation, warehouse, labels: [row.name] })} />
-      {value.warehouse && <RecordPicker key={value.warehouse} label="Floor" loader={loadFloors} value={value.floor} onChange={(floor, row) =>
-        change({ ...value, floor, shelf: '', labels: [value.labels[0], row.name] })} />}
+        change({ ...emptyLocation, warehouse, location: { warehouse: row } })} />
+      {value.warehouse && <RecordPicker key={value.warehouse} label="Floor" loader={loadFloors} value={value.floor} getLabel={row => floorLabel(row, number)} onChange={(floor, row) =>
+        change({ ...value, floor, shelf: '', location: { warehouse: value.location.warehouse, floor: row } })} />}
       {!!value.floor && <RecordPicker key={value.warehouse + '/' + value.floor} label="Shelf" loader={loadShelves} value={value.shelf} error={error}
-        onChange={(shelf, row) => change({ ...value, shelf, labels: [...value.labels.slice(0, 2), row.code] })} />}
+        onChange={(shelf, row) => change({ ...value, shelf, location: { ...value.location, code: row.code } })} />}
     </div>
   </Card>
 }
@@ -197,7 +199,7 @@ export function StockForm({ operation, storageKey }) {
       <div className="dialog-body stack">
         <Details items={[
           ['Part', <bdi>{partName(selectedPart, language)}</bdi>], ['Quantity', number(confirm.quantity)],
-          ['Source location', <bdi>{source.labels.join(' / ')}</bdi>], ['Destination location', <bdi>{destination.labels.join(' / ')}</bdi>],
+          ['Source location', <bdi>{shelfLabel(source.location, number)}</bdi>], ['Destination location', <bdi>{shelfLabel(destination.location, number)}</bdi>],
         ]} />
         <div className="dialog-actions"><Button variant="secondary" onClick={() => setConfirm(false)} disabled={action.busy}>{t('Cancel')}</Button>
           <Button busy={action.busy} onClick={() => send(confirm)}>{t('Post stock movement')}</Button></div>
