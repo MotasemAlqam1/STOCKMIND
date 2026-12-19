@@ -84,7 +84,25 @@ async function staleAttempt(jar, directory, server, mode, mutation) {
     return evidence.row_after_save;
 }
 
+async function verifyPlatformPasswordChange(fixtures) {
+    const current = new Jar();
+    const other = new Jar();
+    const password = passwords.platform_admin_password;
+    const profile = '/api/platform/profile';
+    const { data: { id } } = await current.login(fixtures.platform_admin_email, password);
+    assert.equal((await other.login(fixtures.platform_admin_email, password)).data.id, id);
+    assert.equal((await current.send('GET', profile, 200)).data.id, id);
+    assert.equal((await other.send('GET', profile, 200)).data.id, id);
+
+    const replacement = randomBytes(24).toString('hex');
+    await current.send('PATCH', profile+'/password', 204, passwordBody(password, replacement));
+    assert.equal((await current.send('GET', profile, 200)).data.id, id);
+    await other.send('GET', profile, 401);
+    console.log('Super Admin with independent database sessions: password change 204, initiating session 200, other session 401.');
+}
+
 async function verify(fixtures, work, worker) {
+    await verifyPlatformPasswordChange(fixtures);
     const admin = new Jar();
     await admin.login(fixtures.company_admin_email, passwords.company_admin_password);
     const payload = employeeBody(passwords.temporary_employee_password);

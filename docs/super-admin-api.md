@@ -153,6 +153,8 @@ Notifications are scoped to the current platform user and a null company owner. 
 
 Profile updates accept `name` and `phone` only. The password endpoint accepts `current_password`, `password`, and `password_confirmation`. The new password requires at least 12 characters, at most 72 bytes, and no null bytes. Whitespace and special characters are preserved. A maximum of five attempts per minute applies. On success other database sessions are removed, the current session ID and CSRF token rotate, and the user stays signed in. Refresh `/sanctum/csrf-cookie` if the SPA needs a fresh CSRF cookie before a subsequent write. Avatar upload, email changes, and password reset are deferred.
 
+Deploy with `SESSION_DRIVER=database` and a shared, migrated session table accessible to each application instance. Super Admin password changes revoke prior sessions by deleting that account's rows from the configured session connection and table. File, cookie, Redis, and other session drivers lack this database revocation behavior. The [isolated HTTP session check](../backend/scripts/stockmind-company-session-check.cjs) signs in twice as the same Super Admin and verifies that the initiating session can still open the Platform profile while the second session receives `401`.
+
 ## Postman and Newman
 
 ### Postman Desktop
