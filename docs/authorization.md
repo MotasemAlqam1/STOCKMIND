@@ -1,8 +1,6 @@
 # STOCKMIND authorization
 
-Phase 06 applies this foundation to the [Super Admin API](super-admin-api.md) and adds the scoped `platform.profile.manage` permission.
-
-Phase 05 uses fixed roles, explicit permissions, and the existing Sanctum SPA session. Authorization evaluates the current database account. A platform account must be active and have no company. Each tenant account must be active, have a known tenant role, and belong to an existing company.
+The v1.3.0 candidate uses fixed roles, 46 explicit permissions and the existing Sanctum SPA session across all five React workspaces. `platform.profile.manage` is part of the existing [Super Admin API](super-admin-api.md). Authorization evaluates the current database account. A platform account must be active and have no company. Each tenant account must be active, have a known tenant role, and belong to an existing company.
 
 ## Roles and permission ceilings
 
@@ -69,9 +67,9 @@ For platform routes, use scalar route IDs and explicit platform queries after th
 
 Sanctum session middleware and authentication run first. Active-account, role, tenant, company, subscription, and permission checks run before implicit binding where present. Warehouse checks run after binding and before Laravel's `can` middleware. Place model-level policies after the lookups and use a separate operation-specific permission for each action.
 
-Current-user lookup uses `auth:sanctum` and `user.active` and checks the credential fingerprint for tenant sessions. The Company account-status route also requires the Company Admin role, a tenant context, and the own-company policy. It serves pending, rejected, suspended, and unsubscribed accounts and remains accessible during a forced password change. Other Company account routes require `password.changed` and the relevant permissions and ownership checks. Billing and notification permissions use account-level RBAC without the operational company and subscription Gate. See the [Company Admin API](company-admin-api.md#authentication-and-access-groups).
+Current-user lookup uses `auth:sanctum` and `user.active` and checks the credential fingerprint for tenant sessions. The Company account-status route also requires the Company Admin role, a tenant context, and the own-company policy. It serves pending, rejected, suspended, and unsubscribed accounts and remains accessible during a forced password change. Other Company account routes require `password.changed` and the relevant permissions and ownership checks. Company Admin billing uses account-level RBAC. Notifications are tenant- and recipient-scoped and require `company.notifications.view`. Company Admin retains ordinary account-level notifications. Employees also need an active company and subscription and receive the employee-safe notification projection. Inventory intelligence notifications remain Company Admin-only with current forecasting access. See the [Company Admin API](company-admin-api.md#authentication-and-access-groups).
 
-A future renewal route uses `auth:sanctum`, `user.active`, `tenant`, `role:company_admin`, `company.active`, `permission:company.subscription.manage`, and `can:renewSubscription,company`. This permits the administrator of its own active company to renew without a current subscription. No renewal endpoint is registered in Phase 05.
+The workspace snapshot at `GET /api/company/workspace-access` is a private, non-cacheable read for the current tenant actor. It reports operations eligibility, effective permissions, plan entitlements and readable warehouse scope. It remains available during a required password change and reports the restriction. Employee accounts receive no administrative subscription summary. The restricted draft worksheet at `GET /api/company/shipments/{shipment}/worksheet` applies tenant, subscription, effective shipment view and receive permissions, and warehouse scope. [Workspace snapshot contract](employee-workspaces-phase-02-contract.md#workspace-access-api) · [Restricted worksheet](shipments-api.md#restricted-worksheet) · [Five-role acceptance](employee-workspaces-phase-06-acceptance.md)
 
 ## Operations, entitlements, and policies
 

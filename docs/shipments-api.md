@@ -1,6 +1,6 @@
 # STOCKMIND Shipments API
 
-Phase 03 implements nine routes under `/api/company/shipments`. The application has 141 relevant routes (103 Company, 32 Platform, six auth/CSRF) and 46 existing permissions. The Purchase Order API and the manual Inventory API retain their contracts. [Purchase Orders API](purchase-orders-api.md) · [Inventory Stock Operations](inventory-stock-operations-api.md)
+The v1.3.0 candidate has ten routes under `/api/company/shipments`, including the restricted draft worksheet, and uses the 46 existing permission keys. The Purchase Order API and the manual Inventory API retain their contracts. [Purchase Orders API](purchase-orders-api.md) · [Inventory Stock Operations](inventory-stock-operations-api.md)
 
 ## Endpoints and access
 
@@ -10,7 +10,8 @@ All routes require `company.shipments.view`, a stateful Sanctum session, active 
 | --- | --- | --- | --- |
 | GET `/` | — | Paginated filters | 200 shipment summary page |
 | GET `/order-options` | `company.shipments.receive` | Pagination and optional `purchase_order_id` | 200 receivable order options |
-| GET `/{shipment}` | — | — | 200 worksheet and confirmation when posted |
+| GET `/{shipment}` | — | — | 200 shipment detail and confirmation when posted |
+| GET `/{shipment}/worksheet` | `company.shipments.receive` | — | 200 restricted draft worksheet |
 | POST `/` | `company.shipments.receive` | `purchase_order_id,shipment_number,notes?` | 201 empty draft and `Location` |
 | PATCH `/{shipment}` | `company.shipments.receive` | `revision,notes` | 200 revised draft |
 | PUT `/{shipment}/inspection` | `company.shipments.receive` | `revision,items` | 200 revised draft |
@@ -21,6 +22,12 @@ All routes require `company.shipments.view`, a stateful Sanctum session, active 
 List filters are `purchase_order_id`, `status`, exact `shipment_number`, and `search` against the normalized shipment number. Sort by `id`, `status` or `arrived_at`, with ID as the stable tie-breaker. Default ID descending. Both lists accept `page` from 1 to 1,000,000 and `per_page` from 1 to 100, default 20. Order options accept only orders in active warehouse scope with available lines. With an order ID, they include eligible part references and ordered, accepted and outstanding quantities. Shipment summaries expose the order and anchor warehouse references, shipment number, status and arrival time. Options and shipment resources omit commercial costs and supplier fields.
 
 Employee list and detail queries check the assigned active anchor and every destination hierarchy in SQL before pagination or serialization. A hidden allocation hides the shipment as a whole. The Company Admin can read its historical inactive locations. A write requires current access and active hierarchy at the anchor and all persisted or newly proposed destinations.
+
+## Restricted worksheet
+
+`GET /api/company/shipments/{shipment}/worksheet` requires both shipment view and receive, a draft, and access to the assigned active warehouse hierarchy for the order and every existing allocation destination. It does not require purchase-order view. A visible non-draft or an unavailable order or supplier returns `409`. The route uses the same tenant, current session, password and subscription checks as receiving. The server checks scope and selects the worksheet projection before serializing it.
+
+The `data` object contains `id`, `shipment_number`, `status`, `revision`, `lines` and `items`. Lines contain IDs, part names, outstanding quantity and availability after other draft reservations. Inspected items contain line and part IDs, received, rejected, accepted and allocated quantities, the rejection reason and allocations with shelf locations. Supplier and cost fields are absent. Use the returned shipment revision for the existing receiving write APIs. [Worksheet read service](../backend/app/Services/Company/Procurement/ShipmentReadService.php) · [Response resource](../backend/app/Http/Resources/Company/ShipmentWorksheetResource.php)
 
 ## Worksheet and lifecycle
 

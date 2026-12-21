@@ -2,6 +2,8 @@
 
 The approved graduation deployment is Windows loopback only with zero hosting cost. The launcher reuses installed XAMPP MariaDB and PHP, the installed frontend dependencies and local Ollama. The optional Stripe sandbox workflow requires internet. Public hosting and production verification are deferred. [Demo data and role guide](graduation-demo-guide.md)
 
+The workflow below documents the frozen graduation setup. For a separate v1.3.0 candidate rehearsal and a future authorized staging environment, use the candidate guide and hosting checklist. [Candidate rehearsal](v1.3.0-graduation-demo-guide.md) · [Hosting gates](v1.3.0-release-checklist.md#hosting-acceptance--pending)
+
 ## Start the local demo
 
 1. Use an initialized, separate MariaDB data directory named `data` under a direct `%TEMP%\stockmind-graduation-<label>` directory. Use a prepared Phase 04 demo schema or restore a verified demo backup into a fresh schema. If a new MariaDB instance is needed, initialize just its system tables using the existing XAMPP `mysql_install_db.exe --datadir=<absolute-demo-data> --port=<port>`. An application backup supplies the application tables. The launcher never runs migrations or seeds the database.

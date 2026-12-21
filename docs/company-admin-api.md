@@ -2,6 +2,8 @@
 
 Phase 02 registers **32 Company routes and one shared tenant password endpoint**. The authorization registry contains 46 permissions and the implementation uses the existing schema. Company routes are explicit in [stockmind-company-api.php](../backend/routes/stockmind-company-api.php). The shared password action is declared in [stockmind-auth-api.php](../backend/routes/stockmind-auth-api.php).
 
+In the v1.3.0 candidate, the four company roles also have a shared `GET /api/company/workspace-access` endpoint. The notifications routes listed below also apply to operational employees with effective `company.notifications.view` and a current active company and subscription. They return only permitted notifications for the tenant recipient. The table describes the Company Admin behavior. [Workspace access contract](employee-workspaces-phase-02-contract.md#workspace-access-api)
+
 ## Authentication and access groups
 
 Send `Accept: application/json` and use a cookie jar. For writes, send the decoded `XSRF-TOKEN` cookie as the `X-XSRF-TOKEN` header and use `Content-Type: application/json` for JSON bodies. Include an `Origin` or `Referer` recognized by Sanctum. The local React origin is `http://localhost:5173`. Read the current XSRF cookie after login or password rotation.

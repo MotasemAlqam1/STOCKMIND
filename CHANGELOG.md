@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — v1.3.0 candidate
+
+- Added React workspaces for Warehouse Manager, Warehouse Employee, and Purchasing Officer with permission-aware navigation and warehouse-scoped actions.
+- Added the workspace-access snapshot and restricted draft shipment worksheet APIs. Purchase-order permissions remain separate from shipment receiving permissions.
+- Opened company notifications to eligible employee recipients under existing ownership and permission rules.
+- Added regressions for stale access responses, revocations, and the single current navigation indicator. Verified procurement from recommendation to shipment confirmation and replay locally.
+- Retained five roles, 46 permissions, the existing database schema and dependency lockfiles. Hosting and live AI acceptance are pending. [Candidate notes](docs/v1.3.0-release-candidate.md) · [Verification](docs/employee-workspaces-phase-07-report.md)
+
 ## v1.2.0 — Final local graduation release
 
 - Refined the bilingual landing page, local dashboard previews, responsive navigation, shared typography, workspace dashboards and operational forms.

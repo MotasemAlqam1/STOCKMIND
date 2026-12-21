@@ -1,16 +1,14 @@
-# React + Vite
+# STOCKMIND frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+This React/Vite frontend provides public pages, the Super Admin platform, and the Company Admin and employee workspaces. Use Node 22.12 or later, or Node 20.19+ on the 20.x line, as required by the locked Vite version. Set the frontend API origin using the example environment and configure the matching stateful origin on the Laravel side. [Local setup](../README.md#local-installation-and-development) · [Frontend access contract](../docs/employee-workspaces-phase-02-contract.md#frontend-integration)
 
-Currently, two official plugins are available:
+From `frontend/` after setup:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```powershell
+npm.cmd ci
+node --test tests/*.test.mjs
+npm.cmd run lint
+npm.cmd run build
+```
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Use `npm.cmd run dev` during development. The targeted Chrome tests also require an isolated running QA API and synthetic accounts. See the test file for its `STOCKMIND_QA_*` inputs and the [acceptance report](../docs/employee-workspaces-phase-06-report.md). Build with the intended `VITE_API_URL` and use the [staging checklist](../docs/v1.3.0-release-checklist.md) before release.

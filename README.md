@@ -1,6 +1,6 @@
 # STOCKMIND
 
-STOCKMIND is a bilingual, multi-tenant inventory system for auto-parts businesses. It brings warehouse operations, purchasing, replenishment, subscriptions, and administration into one application. **v1.2.0 is the final local graduation release candidate.** The jury application was verified on an isolated Windows loopback setup. [Release notes](CHANGELOG.md) · [Final verification](docs/v1.2.0-final-release-verification.md) · [Jury demonstration](docs/showcase-jury-demo-guide.md)
+STOCKMIND is a bilingual, multi-tenant inventory system for auto-parts businesses. It brings warehouse operations, purchasing, replenishment, subscriptions, and administration into one application. **v1.2.0 is the frozen graduation baseline.** This worktree contains the local **v1.3.0** Employee Workspaces candidate. The jury application was verified on an isolated Windows loopback setup. [Release notes](CHANGELOG.md) · [Final verification](docs/v1.2.0-final-release-verification.md) · [Jury demonstration](docs/showcase-jury-demo-guide.md)
 
 ## Implemented features
 
@@ -13,7 +13,7 @@ STOCKMIND is a bilingual, multi-tenant inventory system for auto-parts businesse
 | Inventory Intelligence | Fulfilled-demand history, moving-average forecasts, chronological backtesting, supplier purchase recommendations, and replenishment alerts |
 | Stripe sandbox and local AI | Fixed-term sandbox Checkout with signed webhook fulfillment, and an English and Arabic Ollama assistant grounded in authorized data |
 
-The Super Admin and Company Admin use React workspaces with English LTR, Arabic RTL, and light and dark themes. Warehouse Managers, Warehouse Employees, and Purchasing Officers use the operational API within their effective permissions and warehouse assignments. [Role and access rules](docs/authorization.md)
+All five roles use React workspaces with English LTR, Arabic RTL, and light and dark themes. Super Admin uses the platform workspace. Company Admin, Warehouse Manager, Warehouse Employee, and Purchasing Officer use the company workspace within their effective permissions, warehouse scope and plan entitlements. [Role and access rules](docs/authorization.md) · [Five-role acceptance](docs/employee-workspaces-phase-06-acceptance.md)
 
 ## Architecture and security
 
@@ -23,7 +23,7 @@ The Super Admin and Company Admin use React workspaces with English LTR, Arabic 
 - The catalog delivers product images through authenticated endpoints from tenant-scoped private storage. Upload handling validates and decodes image content before saving it. The UI retains a placeholder for unavailable images.
 - Stripe PHP SDK 23.1 handles the sandbox integration. Ollama runs locally with `qwen3.5:4b`. The assistant uses bounded read-only context, validates responses, and checks conversation ownership.
 
-The verified inventory comprises **156 application routes** and **46 permissions**. Keep credentials, private files, and demo data outside Git. [Architecture](docs/architecture.md) · [Permission registry](backend/config/permissions.php) · [Image API](docs/bilingual-parts-images-verification.md) · [AI contract](docs/ai-assistant-api.md)
+The verified inventory comprises **158 application routes** (156 under `api/`), **46 permissions** and **five roles**. Keep credentials, private files, and demo data outside Git. [Architecture](docs/architecture.md) · [Permission registry](backend/config/permissions.php) · [Image API](docs/bilingual-parts-images-verification.md) · [AI contract](docs/ai-assistant-api.md)
 
 ## Local installation and development
 
@@ -83,7 +83,11 @@ A separate sandbox rehearsal completed a USD 1.25 payment, verified authentic si
 
 The private jury rehearsal restored 500 bilingual parts and 441 representative images. It verified those images in the browser and compared genuine English and Arabic Ollama answers with authorized inventory data. The browser rehearsal recorded zero external HTTP requests with non-loopback destinations blocked.
 
+The v1.3.0 candidate retained passing isolated results of 171 SQLite tests, 167 MariaDB tests, 19 frontend tests, two targeted Chrome regression tests and 25 MariaDB contention cases. See the candidate report for assertion counts, fresh production build and dependency audit, and accessibility limits. [Phase 07 report](docs/employee-workspaces-phase-07-report.md)
+
 ## Demonstration and release limits
+
+Use a separate synthetic rehearsal for the v1.3.0 candidate. Hosting and live AI await separate acceptance. [Candidate demonstration](docs/v1.3.0-graduation-demo-guide.md) · [Release checklist](docs/v1.3.0-release-checklist.md)
 
 Use the owner-provided private jury package for the verified demonstration. It includes fictional companies and accounts, synthetic stock and procurement history, and representative images with attribution. Representative images do not establish OEM identity or vehicle compatibility. The package, backups, encryption key, credentials, source catalog, private images, and model files are separate from this repository. Use a disposable restore for rehearsal writes. [Jury demonstration guide](docs/showcase-jury-demo-guide.md)
 
