@@ -7,11 +7,14 @@ import { registerCompany } from '../../services/authService'
 import { ActionError, Badge, Brand, Button, Card, InputField, LinkButton, Loading, PasswordField, Submit } from '../../components/ui'
 import { PreferencesControls } from '../../components/PreferencesControls'
 import { SessionDestination } from './CompanyAccess'
+import { canVisitCompanyArea, companyDestination } from '../../context/workspaceAccess.mjs'
 import { SessionState } from './SessionState'
 import './auth.css'
 
 export function PublicShell({ children, tenant = false, accountStatus = false }) {
   const { t, language } = useLocale()
+  const { user } = useAuth()
+  const employee = user && !['company_admin', 'super_admin'].includes(user.role)
   const productTitle = language === 'ar' ? 'مساحة عمل لمخزون قطع السيارات' : 'A workspace for auto parts inventory'
   const productDetails = language === 'ar'
     ? 'أدر المستودعات وحركات المخزون والمشتريات في مساحة عمل واحدة.'
@@ -20,7 +23,7 @@ export function PublicShell({ children, tenant = false, accountStatus = false })
     <aside className="auth-aside">
       <Link className="auth-home" to="/"><Brand /></Link>
       <div className="auth-intro">
-        <h2>{tenant ? t('Company administration') : productTitle}</h2>
+        <h2>{tenant ? t(employee ? 'Company workspace' : 'Company administration') : productTitle}</h2>
         <p>{tenant ? t('Manage your company account and access.') : productDetails}</p>
         {!tenant && <ul className="auth-capabilities">
           {[[Warehouse, 'Warehouses'], [Boxes, 'Inventory'], [ClipboardList, 'Purchase orders']].map(([Icon, label]) =>
@@ -140,24 +143,26 @@ const subscriptionReasons = {
 
 export function AccountStatusPage({ forbidden = false }) {
   const { t, date } = useLocale()
-  const { user, phase, isPlatform, logout, companyStatus } = useAuth()
+  const { user, phase, isPlatform, logout, companyStatus, access } = useAuth()
   const action = useAction()
   const navigate = useNavigate()
   if (phase === 'loading' || phase === 'error') return <SessionState />
   if (!forbidden && !user && phase !== 'forbidden') return <Navigate to="/login" replace />
   if (!forbidden && isPlatform) return <Navigate to="/platform/dashboard" replace />
   const denied = forbidden || !user
-  const isCompany = !denied && user.role === 'company_admin'
-  const status = isCompany ? companyStatus.data : null
+  const isTenant = !denied && !isPlatform
+  const isCompany = isTenant && access?.role === 'company_admin'
+  const status = isTenant ? access : null
   const forced = user?.must_change_password || status?.must_change_password
   const showPasswordChange = forced && !denied
-  const showDashboard = status?.operations_allowed === true && !forced
+  const showWorkspace = status?.operations_allowed === true && !forced
   const showAccountLinks = isCompany && !forced && !companyStatus.loading
+  const destination = companyDestination(status)
   const reason = denied ? 'This account cannot access the requested area.'
     : forced ? 'Change your temporary password to continue.'
     : status?.operations_allowed ? 'Company operations are available.'
     : status ? companyReasons[status.company_status] ?? subscriptionReasons[status.subscription_state] ?? 'Company operations are unavailable.'
-    : isCompany ? null : 'This employee account uses the operational API.'
+    : 'Company operations are unavailable.'
 
   return <PublicShell tenant={!denied} accountStatus><div className="auth-form account-status-panel">
     <header className="account-status-heading">
@@ -168,8 +173,8 @@ export function AccountStatusPage({ forbidden = false }) {
       <div><dt>{t('Company name')}</dt><dd><bdi>{user.company.name}</bdi></dd></div>
       <div><dt>{t('Company status')}</dt><dd><Badge value={status?.company_status ?? user.company.status} /></dd></div>
     </dl>}
-    {isCompany && companyStatus.loading && <Loading compact />}
-    {isCompany && <ActionError error={companyStatus.error} />}
+    {isTenant && companyStatus.loading && <Loading compact />}
+    {isTenant && <ActionError error={companyStatus.error} />}
     {status && <Card title="Subscription" className="account-status-subscription"
       actions={<Badge value={status.subscription_state === 'none' ? 'No subscription' : status.subscription_state} />}>
       {status.subscription && <dl className="account-status-dates">
@@ -182,18 +187,18 @@ export function AccountStatusPage({ forbidden = false }) {
         </div>)}
       </dl>}
     </Card>}
-    {(showPasswordChange || showDashboard || showAccountLinks) && <nav className="account-status-navigation" aria-label={t('Company navigation')}>
+    {(showPasswordChange || showWorkspace || showAccountLinks) && <nav className="account-status-navigation" aria-label={t('Company navigation')}>
       {showPasswordChange && <LinkButton to="/change-password"><LockKeyhole size={16} aria-hidden="true" />{t('Change password')}</LinkButton>}
-      {showDashboard && <LinkButton to="/company/dashboard">{t('Go to Dashboard')}<ArrowRight size={16} className="directional" aria-hidden="true" /></LinkButton>}
+      {showWorkspace && <LinkButton to={destination}>{t(destination === '/company/dashboard' ? 'Go to Dashboard' : 'Go to workspace')}<ArrowRight size={16} className="directional" aria-hidden="true" /></LinkButton>}
       {showAccountLinks && <div className="account-status-links">
-        <LinkButton variant="secondary" to="/company/subscription"><CreditCard size={16} aria-hidden="true" />{t('Subscription')}</LinkButton>
-        <LinkButton variant="secondary" to="/company/payments"><Receipt size={16} aria-hidden="true" />{t('Payments')}</LinkButton>
-        <LinkButton variant="secondary" to="/company/notifications"><Bell size={16} aria-hidden="true" />{t('Notifications')}</LinkButton>
-        <LinkButton variant="secondary" to="/company/profile"><UserRound size={16} aria-hidden="true" />{t('Profile')}</LinkButton>
+        {canVisitCompanyArea(access, 'subscription') && <LinkButton variant="secondary" to="/company/subscription"><CreditCard size={16} aria-hidden="true" />{t('Subscription')}</LinkButton>}
+        {canVisitCompanyArea(access, 'payments') && <LinkButton variant="secondary" to="/company/payments"><Receipt size={16} aria-hidden="true" />{t('Payments')}</LinkButton>}
+        {canVisitCompanyArea(access, 'notifications') && <LinkButton variant="secondary" to="/company/notifications"><Bell size={16} aria-hidden="true" />{t('Notifications')}</LinkButton>}
+        {canVisitCompanyArea(access, 'profile') && <LinkButton variant="secondary" to="/company/profile"><UserRound size={16} aria-hidden="true" />{t('Profile')}</LinkButton>}
       </div>}
     </nav>}
     <div className="account-status-utilities">
-      {isCompany && <Button variant="ghost" disabled={companyStatus.loading} onClick={companyStatus.refresh}>
+      {isTenant && <Button variant="ghost" disabled={companyStatus.loading} onClick={companyStatus.refresh}>
         <RefreshCw size={16} aria-hidden="true" />{t('Refresh status')}
       </Button>}
       {(user || phase === 'forbidden')

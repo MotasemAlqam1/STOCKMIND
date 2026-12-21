@@ -2,13 +2,17 @@
 
 namespace App\Services\Company\Procurement;
 
-use App\Enums\{ShipmentStatus, UserRole};
-use App\Models\{PurchaseOrder, Shelf, Shipment, User};
+use App\Enums\ShipmentStatus;
+use App\Enums\UserRole;
+use App\Models\Shelf;
+use App\Models\Shipment;
+use App\Models\User;
 use App\Services\WarehouseAccessService;
 use App\Support\Platform\Conflict;
 use App\Support\Platform\PlatformList;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 class ShipmentReadService
 {
@@ -18,12 +22,17 @@ class ShipmentReadService
         private readonly ReceivingQuantities $quantities,
     ) {}
 
-    public function visibleShipments(User $actor): Builder
+    public function visibleShipments(User $actor, bool $activeLocationsOnly = false): Builder
     {
+        $orders = $this->orders->visibleOrders($actor);
+        $warehouses = $this->warehouses->metadataWarehousesQuery($actor)->where('is_active', true)->select('warehouses.id');
+        if ($activeLocationsOnly) {
+            $orders->whereIn('warehouse_id', clone $warehouses);
+        }
+
         $query = Shipment::query()->forTenant()
-            ->whereIn('purchase_order_id', $this->orders->visibleOrders($actor)->select('purchase_orders.id'));
-        if ($actor->role !== UserRole::CompanyAdmin) {
-            $warehouses = $this->warehouses->metadataWarehousesQuery($actor)->select('warehouses.id');
+            ->whereIn('purchase_order_id', $orders->select('purchase_orders.id'));
+        if ($activeLocationsOnly || $actor->role !== UserRole::CompanyAdmin) {
             $shelves = Shelf::query()->forTenant()->where('is_active', true)
                 ->whereHas('warehouseFloor', fn (Builder $floors) => $floors->forTenant()->where('is_active', true)->whereIn('warehouse_id', $warehouses));
             $query->whereDoesntHave('shipmentItems.shipmentAllocations',
@@ -77,6 +86,39 @@ class ShipmentReadService
     public function shipment(User $actor, int $id): Shipment
     {
         return $this->detail($this->visibleShipments($actor)->findOrFail($id));
+    }
+
+    public function worksheet(User $actor, int $id): array
+    {
+        return DB::transaction(function () use ($actor, $id): array {
+            $shipment = $this->visibleShipments($actor, activeLocationsOnly: true)->findOrFail($id);
+            if ($shipment->getRawOriginal('status') !== ShipmentStatus::Draft->value) {
+                throw new Conflict('shipment_status_conflict', 'The shipment is no longer a draft.');
+            }
+
+            $this->detail($shipment);
+            $order = $shipment->purchaseOrder;
+            if (! in_array($order->getRawOriginal('status'), ReceivingQuantities::receivableStates(), true)) {
+                throw new Conflict('purchase_order_status_conflict', 'The purchase order is unavailable for receiving.');
+            }
+            if (! $order->supplier()->forTenant()->findOrFail($order->supplier_id, ['id', 'is_active'])->is_active) {
+                throw new Conflict('supplier_inactive', 'An active supplier is required.');
+            }
+
+            $lines = $order->purchaseOrderItems()->forTenant()->orderBy('id')
+                ->with(['part' => fn ($part) => $part->forTenant()->where('is_active', true)
+                    ->whereHas('category', fn ($category) => $category->forTenant()->where('is_active', true))
+                    ->select(['id', 'name', 'name_ar'])])
+                ->get(['id', 'part_id', 'ordered_quantity', 'received_quantity']);
+            abort_if($lines->isEmpty() || $lines->contains(fn ($line) => $line->part === null), 404);
+            $this->quantities->assertCounters($order, $lines);
+
+            return [
+                'shipment' => $shipment,
+                'lines' => $lines,
+                'quantities' => $this->quantities->summaries($order, $lines, true, $shipment->id),
+            ];
+        });
     }
 
     public function detail(Shipment $shipment): Shipment

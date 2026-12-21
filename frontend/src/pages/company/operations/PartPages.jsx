@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Copy } from 'lucide-react'
 import { ActionError, Button, Card, Feedback, LinkButton, PageHeader, ResourceState } from '../../../components/ui'
+import { canOperate } from '../../../context/workspaceAccess.mjs'
 import { useAuth, useLocale } from '../../../context/contexts'
 import { useResource } from '../../../hooks/useResource'
 import { categories, parts } from '../../../services/catalog'
@@ -42,12 +43,11 @@ function Vehicle({ row }) {
 
 export function PartList() {
   const { language } = useLocale()
-  const { user } = useAuth()
-  // This workspace admits Company Admins, whose category access is fixed by role.
-  const administersCatalog = user?.role === 'company_admin'
+  const { access } = useAuth()
+  const administersCatalog = access.role === 'company_admin' && canOperate(access, 'company.parts.manage')
   const addPart = administersCatalog && <AddRecord to={`${base}/new`}>Add part</AddRecord>
   return <OperationsList className="operation-parts-list" title="Auto parts" description="Manage part identification, vehicle compatibility, and catalog status." loader={parts.list}
-    actions={addPart} filters={administersCatalog ? adminFilters : idFilters} sorts={sorts}
+    actions={addPart} filters={canOperate(access, 'company.categories.view') ? adminFilters : idFilters} sorts={sorts}
     feedback={administersCatalog && <Capacity kind="parts" compact />} emptyTitle="No parts yet" emptyAction={addPart}
     columns={[
       { label: 'Name', wide: true, render: row => <div className="part-catalog-name">
@@ -96,7 +96,9 @@ export function PartForm() {
 
 function PartRecord({ row, basePath, showSuppliers, refresh, revision, refreshUsage, feedback, setFeedback }) {
   const { t, language } = useLocale()
-  const category = useResource(categories.get, row.category_id)
+  const { access } = useAuth()
+  const manage = access.role === 'company_admin' && canOperate(access, 'company.parts.manage')
+  const category = useResource(categories.get, row.category_id, canOperate(access, 'company.categories.view'))
   const [copyError, setCopyError] = useState(false)
 
   async function copySku() {
@@ -111,11 +113,11 @@ function PartRecord({ row, basePath, showSuppliers, refresh, revision, refreshUs
 
   return <>
     <PageHeader title={<bdi>{partName(row, language)}</bdi>} description="Part details" back={base}
-      actions={<><LinkButton to={`/company/inventory?part_id=${row.id}`} variant="secondary">{t('View stock')}</LinkButton>
-        <LinkButton to={`${basePath}/edit`} variant="secondary">{t('Edit part')}</LinkButton>
+      actions={<>{canOperate(access, 'company.inventory.view') && <LinkButton to={`/company/inventory?part_id=${row.id}`} variant="secondary">{t('View stock')}</LinkButton>}
+        {manage && <><LinkButton to={`${basePath}/edit`} variant="secondary">{t('Edit part')}</LinkButton>
         <Lifecycle record={row} reason="Positive stock, open purchase orders, and draft shipments can block deactivation."
           parentBlocked={category.data?.is_active === false} run={() => row.is_active ? parts.deactivate(row.id) : parts.activate(row.id)}
-          onConflict={refreshUsage} onSaved={() => { setFeedback('Part status updated.'); refresh(); refreshUsage() }} /></>} />
+          onConflict={refreshUsage} onSaved={() => { setFeedback('Part status updated.'); refresh(); refreshUsage() }} /></>}</>} />
     <Feedback message={feedback} />
     <Card title="Part information" actions={<Button variant="secondary" onClick={() => void copySku()}><Copy size={16} aria-hidden="true" />{t('Copy SKU')}</Button>}>
       <ActionError error={copyError ? { message: 'Could not copy the SKU. Select and copy it manually.' } : null} />
@@ -130,9 +132,9 @@ function PartRecord({ row, basePath, showSuppliers, refresh, revision, refreshUs
       </div>
       {category.data?.is_active === false && <p className="notice operation-inset">{t('Activate the category before activating this part.')}</p>}
     </Card>
-    <Capacity kind="parts" revision={revision} />
-    {showSuppliers ? <PartSupplierLookup part={row} /> : <Card title="Part suppliers" actions={
-      <Link to={`${basePath}/suppliers`} className="inline-link">{t('View part suppliers')}</Link>} />}
+    {manage && <Capacity kind="parts" revision={revision} />}
+    {canOperate(access, 'company.suppliers.view') && (showSuppliers ? <PartSupplierLookup part={row} /> : <Card title="Part suppliers" actions={
+      <Link to={`${basePath}/suppliers`} className="inline-link">{t('View part suppliers')}</Link>} />)}
   </>
 }
 

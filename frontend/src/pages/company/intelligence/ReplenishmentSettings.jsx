@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { ActionError, Card, Feedback, InputField, Submit } from '../../../components/ui'
-import { useLocale } from '../../../context/contexts'
+import { ActionError, Card, Details, Feedback, InputField, Submit } from '../../../components/ui'
+import { canOperate } from '../../../context/workspaceAccess.mjs'
+import { useAuth, useLocale } from '../../../context/contexts'
 import { useAction } from '../../../hooks/useAction'
 import { useResource } from '../../../hooks/useResource'
 import { parts, suppliers } from '../../../services/catalog'
@@ -17,10 +18,14 @@ const fields = [
 ]
 
 export function ReplenishmentSettings({ warehouse, part, onSaved }) {
+  const { access } = useAuth()
+  const { number } = useLocale()
+  const writable = access.role === 'company_admin' && canOperate(access, 'company.settings.manage', 'company.suppliers.view')
   const ids = useMemo(() => [warehouse, part], [warehouse, part])
   const resource = useResource(intelligence.settings, ids)
   return <IntelligenceResult resource={resource}>{data =>
-    <SettingsForm data={data} ids={ids} onSaved={onSaved} />
+    writable ? <SettingsForm data={data} ids={ids} onSaved={onSaved} />
+      : <Card title="Replenishment settings"><Details items={fields.map(([key, label]) => [label, number(data[key])])} /></Card>
   }</IntelligenceResult>
 }
 

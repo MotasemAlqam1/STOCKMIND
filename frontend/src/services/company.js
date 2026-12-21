@@ -9,6 +9,7 @@ const patch = (path, payload) => api.patch(base + path, payload).then(response =
 const employeePath = id => '/employees/' + encodeURIComponent(id)
 
 export const accountStatus = { get: (_, signal) => read('/account-status', signal) }
+export const workspaceAccess = { get: (_, signal) => read('/workspace-access', signal) }
 export const dashboard = { get: (_, signal) => read('/dashboard', signal) }
 
 export const employees = {

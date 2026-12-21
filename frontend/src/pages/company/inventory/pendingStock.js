@@ -31,16 +31,18 @@ export function readPendingStock(storageKey, operation) {
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey))
     if (typeof saved?.key !== 'string' || !uuid.test(saved.key) || !recoverablePayload(operation, saved.payload)) return null
-    return { key: saved.key, payload: Object.freeze(saved.payload), uncertain: true, retained: true, restored: true }
+    const warehouseIds = Array.isArray(saved.warehouseIds) && saved.warehouseIds.every(id => typeof id === 'string' && /^[1-9]\d*$/.test(id))
+      ? saved.warehouseIds : []
+    return { key: saved.key, payload: Object.freeze(saved.payload), warehouseIds, uncertain: true, retained: true, restored: true }
   } catch {
     return null
   }
 }
 
-export function retainPendingStock(storageKey, operation, { key, payload }) {
+export function retainPendingStock(storageKey, operation, { key, payload, warehouseIds }) {
   if (!storageKey || !recoverablePayload(operation, payload)) return false
   try {
-    sessionStorage.setItem(storageKey, JSON.stringify({ key, payload }))
+    sessionStorage.setItem(storageKey, JSON.stringify({ key, payload, warehouseIds }))
     return true
   } catch {
     return false

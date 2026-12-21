@@ -25,6 +25,7 @@ export const incomingShipments = {
   list: (query, signal) => paginated(shipments, query, signal),
   options: (query, signal) => list(shipments + '/order-options', query, signal),
   get: (id, signal) => read(shipment(id), signal),
+  worksheet: (id, signal) => read(shipment(id) + '/worksheet', signal),
   create: payload => create(shipments, payload),
   update: (id, payload) => update(shipment(id), payload),
   inspect: (id, payload) => worksheet(id, 'inspection', payload).then(response => response.data.data),

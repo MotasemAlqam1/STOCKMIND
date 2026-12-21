@@ -165,6 +165,140 @@ class ShipmentApiTest extends InventoryApiTestCase
         $this->assertDatabaseCount('stock_movements', 2);
     }
 
+    public function test_worksheet_is_read_only_and_exposes_only_current_receiving_data_to_employees(): void
+    {
+        [$company, $admin, $warehouse, $part, $order, $line, $shelf] = $this->fixture();
+        $employee = $this->account($company, UserRole::WarehouseEmployee);
+        $manager = $this->account($company, UserRole::WarehouseManager);
+        $this->assign($employee, $warehouse, $admin);
+        $this->assign($manager, $warehouse, $admin);
+
+        $this->login($employee);
+        $first = $this->arrival($order, 'PARTIAL');
+        $first = $this->change($first, 'inspection', $this->counts($line, 4, 1))->assertOk()->json('data');
+        $first = $this->change($first, 'allocations', ['allocations' => [$this->allocation($first['items'][0]['id'], $shelf, 3)]])
+            ->assertOk()->json('data');
+        $this->change($first, 'confirmation')->assertForbidden();
+        $this->assertDatabaseCount('stock_movements', 0);
+
+        $this->login($manager);
+        $firstConfirmation = $this->change($first, 'confirmation')->assertOk()->assertJsonPath('meta.replayed', false)
+            ->assertJsonCount(1, 'data.movements')->assertJsonPath('data.movements.0.destination_quantity_after', 3)->json('data');
+        $replay = $this->change($first, 'confirmation')->assertOk()->assertJsonPath('meta.replayed', true)->json('data');
+        $this->assertSame($firstConfirmation, $replay);
+        $this->assertDatabaseCount('stock_movements', 1);
+        $this->assertDatabaseHas('inventory', ['part_id' => $part, 'shelf_id' => $shelf, 'quantity' => 3]);
+        $this->assertDatabaseHas('purchase_order_items', ['id' => $line, 'received_quantity' => 3]);
+
+        $this->login($employee);
+        $own = $this->arrival($order, 'CURRENT');
+        $own = $this->change($own, 'inspection', $this->counts($line, 3, 1))->assertOk()->json('data');
+        $own = $this->change($own, 'allocations', ['allocations' => [$this->allocation($own['items'][0]['id'], $shelf, 2)]])
+            ->assertOk()->json('data');
+        $other = $this->arrival($order, 'OTHER-RESERVATION');
+        $other = $this->change($other, 'inspection', $this->counts($line, 2))->assertOk()->json('data');
+
+        $tables = ['shipments', 'shipment_items', 'shipment_allocations', 'inventory', 'stock_movements', 'purchase_order_items'];
+        $snapshot = fn () => array_map(fn ($table) => DB::table($table)->orderBy('id')->get()->toArray(), $tables);
+        $before = $snapshot();
+        $path = self::PATH.'/'.$own['id'].'/worksheet';
+        $worksheet = $this->send('GET', $path)->assertOk();
+        $this->assertStringContainsString('private', $worksheet->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-store', $worksheet->headers->get('Cache-Control'));
+        $item = $own['items'][0];
+        $allocation = $item['allocations'][0];
+        $worksheet->assertExactJson(['data' => [
+            'id' => $own['id'], 'shipment_number' => 'CURRENT', 'status' => 'draft', 'revision' => $own['revision'],
+            'lines' => [[
+                'id' => (string) $line, 'part_id' => (string) $part, 'part' => ['name' => 'Fixture part', 'name_ar' => null],
+                'outstanding_quantity' => 7, 'available_to_receive_quantity' => 5,
+            ]],
+            'items' => [[
+                'id' => $item['id'], 'purchase_order_item_id' => (string) $line, 'part_id' => (string) $part,
+                'received_quantity' => 3, 'rejected_quantity' => 1, 'rejection_reason' => 'Damaged',
+                'accepted_quantity' => 2, 'allocated_quantity' => 2,
+                'allocations' => [[
+                    'id' => $allocation['id'], 'quantity' => 2,
+                    'shelf' => [
+                        'id' => (string) $shelf, 'code' => 'FIXTURE', 'is_active' => true,
+                        'floor' => ['id' => $allocation['shelf']['floor']['id'], 'name' => 'Fixture floor', 'floor_number' => 0, 'is_active' => true],
+                        'warehouse' => ['id' => (string) $warehouse->id, 'name' => $warehouse->name, 'code' => $warehouse->code, 'is_active' => true],
+                    ],
+                ]],
+            ]],
+        ]]);
+        $this->assertEquals($before, $snapshot());
+        $this->send('GET', self::PATH.'/'.$first['id'].'/worksheet')->assertConflict()->assertJsonPath('code', 'shipment_status_conflict');
+        $this->change($other, 'inspection', $this->counts($line, 3))->assertOk();
+        $this->change($own, 'inspection', $this->counts($line, 5))
+            ->assertConflict()->assertJsonPath('code', 'shipment_receiving_limit_exceeded');
+        $this->send('GET', $path)->assertOk()->assertJsonPath('data.lines.0.available_to_receive_quantity', 4);
+        $other = $this->send('GET', self::PATH.'/'.$other['id'])->assertOk()->json('data');
+        $this->change($other, 'cancel')->assertOk();
+        $this->send('GET', $path)->assertOk()->assertJsonPath('data.lines.0.available_to_receive_quantity', 7);
+        $this->assertDatabaseCount('stock_movements', 1);
+    }
+
+    public function test_worksheet_permissions_scope_and_account_middleware_remain_authoritative(): void
+    {
+        [$company, $admin, $warehouse, , $order, $line, $shelf, $otherShelf, $otherWarehouse] = $this->fixture();
+        [, $foreignAdmin, , , $foreignOrder, , $foreignShelf] = $this->fixture();
+        $this->login($foreignAdmin);
+        $foreign = $this->arrival($foreignOrder, 'FOREIGN');
+        $this->login($admin);
+        $draft = $this->arrival($order, 'SCOPED');
+
+        $employee = $this->account($company, UserRole::WarehouseEmployee);
+        $this->login($employee);
+        $path = self::PATH.'/'.$draft['id'];
+        $worksheet = $path.'/worksheet';
+        $this->send('GET', $worksheet)->assertNotFound();
+        $this->assign($employee, $warehouse, $admin);
+        $this->send('GET', self::PATH.'/'.$foreign['id'].'/worksheet')->assertNotFound();
+        $this->send('GET', $worksheet)->assertOk();
+        $this->send('GET', '/api/company/purchase-orders/'.$order)->assertForbidden();
+        $this->send('POST', '/api/company/purchase-orders', [])->assertForbidden();
+
+        $permissions = app(PermissionService::class);
+        $permissions->revoke($admin, $employee, 'company.shipments.view');
+        $this->send('GET', $worksheet)->assertForbidden();
+        $permissions->resetOverride($admin, $employee, 'company.shipments.view');
+        $permissions->revoke($admin, $employee, 'company.shipments.receive');
+        $this->send('GET', $path)->assertOk();
+        $this->send('GET', $worksheet)->assertForbidden();
+        $this->change($draft, 'inspection', $this->counts($line, 2))->assertForbidden();
+        $permissions->resetOverride($admin, $employee, 'company.shipments.receive');
+
+        $draft = $this->change($draft, 'inspection', $this->counts($line, 2))->assertOk()->json('data');
+        $item = $draft['items'][0]['id'];
+        $this->change($draft, 'allocations', ['allocations' => [$this->allocation($item, $otherShelf, 2)]])->assertForbidden();
+        $this->change($draft, 'allocations', ['allocations' => [$this->allocation($item, $foreignShelf, 2)]])->assertNotFound();
+        $this->assertDatabaseCount('shipment_allocations', 0);
+        $this->assign($employee, $otherWarehouse, $admin);
+        $this->change($draft, 'allocations', ['allocations' => [$this->allocation($item, $shelf, 1), $this->allocation($item, $otherShelf, 1)]])->assertOk();
+        $this->send('GET', $worksheet)->assertOk()->assertJsonCount(2, 'data.items.0.allocations');
+        DB::table('warehouse_users')->where('user_id', $employee->id)->where('warehouse_id', $otherWarehouse->id)->delete();
+        $this->send('GET', $worksheet)->assertNotFound();
+        $this->assign($employee, $otherWarehouse, $admin);
+        DB::table('shelves')->where('id', $otherShelf)->update(['is_active' => false]);
+        $this->send('GET', $worksheet)->assertNotFound();
+        DB::table('shelves')->where('id', $otherShelf)->update(['is_active' => true]);
+
+        $employee->forceFill(['must_change_password' => true])->save();
+        $this->send('GET', $worksheet)->assertForbidden()->assertJsonPath('code', 'password_change_required');
+        $employee->forceFill(['must_change_password' => false])->save();
+        $company->forceFill(['status' => 'suspended'])->save();
+        $this->send('GET', $worksheet)->assertForbidden()->assertJsonPath('code', 'company_inactive');
+        $company->forceFill(['status' => 'active'])->save();
+        DB::table('subscriptions')->where('company_id', $company->id)->update(['expires_at' => now()->subMinute()]);
+        $this->send('GET', $worksheet)->assertForbidden()->assertJsonPath('code', 'subscription_inactive');
+        DB::table('subscriptions')->where('company_id', $company->id)->update(['expires_at' => now()->addDay()]);
+        $this->send('GET', $worksheet)->assertOk();
+        DB::table('sessions')->where('user_id', $employee->id)->delete();
+        $this->send('GET', $worksheet)->assertUnauthorized();
+        $this->assertDatabaseCount('stock_movements', 0);
+    }
+
     private function fixture(): array
     {
         $company = $this->operationalCompany();

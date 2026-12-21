@@ -38,6 +38,7 @@ Route::prefix('company/shipments')->name('company.purchasing.shipments.')
         Route::get('/', [ShipmentController::class, 'index'])->name('index');
         Route::middleware('permission:company.shipments.receive')->group(function () {
             Route::get('/order-options', [ShipmentController::class, 'orderOptions'])->name('orderOptions');
+            Route::get('/{shipment}/worksheet', [ShipmentController::class, 'worksheet'])->name('worksheet');
             Route::post('/', [ShipmentController::class, 'store'])->name('store');
             Route::patch('/{shipment}', [ShipmentController::class, 'update'])->name('update');
             Route::put('/{shipment}/inspection', [ShipmentController::class, 'inspect'])->name('inspect');

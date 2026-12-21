@@ -2,19 +2,29 @@
 
 namespace Tests\Feature\Company;
 
-use App\Enums\{CompanyStatus, UserRole};
-use App\Models\{Company, Payment, Subscription, User};
-use App\Services\Platform\NotificationService;
+use App\Enums\CompanyStatus;
+use App\Enums\UserRole;
+use App\Models\Company;
+use App\Models\Payment;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Models\WarehouseUser;
 use App\Services\Company\DashboardService;
+use App\Services\PermissionService;
+use App\Services\Platform\NotificationService;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
-use Illuminate\Support\Facades\{Auth, DB, Hash};
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 use Tests\AuthorizationTestCase;
 
 class CompanyApiTest extends AuthorizationTestCase
 {
     private const API = '/api/company';
+
     private const PASSWORD = 'Disposable test password';
+
     private ?string $cookie = null;
 
     public function test_payment_dates_are_historical_and_subscription_expiration_can_be_future(): void
@@ -27,6 +37,155 @@ class CompanyApiTest extends AuthorizationTestCase
         $this->send('GET', '/payments?to='.$tomorrow)->assertUnprocessable()->assertJsonValidationErrors('to');
         $this->send('GET', '/payments?from='.$today.'&to='.$today)->assertOk();
         $this->send('GET', '/subscriptions?from='.$tomorrow)->assertOk();
+    }
+
+    public function test_workspace_access_is_personal_scoped_and_current_for_all_five_roles(): void
+    {
+        $company = $this->company();
+        $subscription = $this->subscribe($company, ['plan_snapshot' => [
+            'name' => 'Purchased', 'has_forecasting' => true, 'has_ai_chatbot' => 'true', 'employee_limit' => 10,
+        ]]);
+        $administrator = $this->user($company, UserRole::CompanyAdmin);
+        $manager = $this->user($company, UserRole::WarehouseManager);
+        $employee = $this->user($company, UserRole::WarehouseEmployee);
+        $purchaser = $this->user($company, UserRole::PurchasingOfficer);
+        $first = $this->warehouse($company);
+        $second = $this->warehouse($company);
+        $inactive = $this->warehouse($company, false);
+        $foreign = $this->warehouse($this->company());
+        $this->assign($manager, $first, $administrator);
+        $this->assign($manager, $inactive, $administrator);
+        $this->assign($purchaser, $second, $administrator);
+        $this->assign($purchaser, $first, $administrator);
+        $this->send('GET', '/workspace-access')->assertUnauthorized();
+        $this->login(User::factory()->superAdmin()->create(['password' => self::PASSWORD]));
+        $this->send('GET', '/workspace-access')->assertForbidden()->assertJsonPath('code', 'role_denied');
+
+        foreach ([[$administrator, [$first, $second]], [$manager, [$first]], [$employee, []], [$purchaser, [$first, $second]]] as [$actor, $warehouses]) {
+            $this->login($actor);
+            $response = $this->send('GET', '/workspace-access')->assertOk()
+                ->assertJsonPath('data.user_id', (string) $actor->id)
+                ->assertJsonPath('data.company_id', (string) $company->id)
+                ->assertJsonPath('data.role', $actor->role->value)
+                ->assertJsonPath('data.operations_allowed', true)
+                ->assertJsonPath('data.entitlements.has_forecasting', true)
+                ->assertJsonPath('data.entitlements.has_ai_chatbot', false)
+                ->assertJsonCount(count($warehouses), 'data.warehouses')
+                ->assertJsonMissingPath('data.plan_snapshot')->assertJsonMissingPath('data.usage')
+                ->assertJsonMissingPath('data.price');
+            $data = $response->json('data');
+            $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+            $this->assertEqualsCanonicalizing(config('permissions.defaults.'.$actor->role->value), $data['permissions']);
+            $this->assertSame(array_map(fn ($warehouse) => (string) $warehouse->id, $warehouses), array_column($data['warehouses'], 'id'));
+            $this->assertNotContains((string) $foreign->id, array_column($data['warehouses'], 'id'));
+            if ($actor->role !== UserRole::CompanyAdmin) {
+                $response->assertJsonPath('data.subscription', null);
+                foreach (['/dashboard', '/employees', '/settings', '/plan-usage', '/payments', '/subscription', '/profile'] as $path) {
+                    $this->send('GET', $path)->assertForbidden();
+                }
+            }
+        }
+
+        $this->login($manager);
+        $this->send('GET', '/warehouses/'.$second->id)->assertForbidden();
+        $this->send('GET', '/warehouses/'.$foreign->id)->assertNotFound();
+        $permissions = app(PermissionService::class);
+        $permissions->grant($administrator, $manager, 'company.ai.use');
+        $permissions->revoke($administrator, $manager, 'company.dashboard.view');
+        $this->assign($manager, $second, $administrator);
+        $subscription->forceFill(['plan_snapshot' => ['has_ai_chatbot' => true, 'has_forecasting' => false]])->save();
+        $response = $this->send('GET', '/workspace-access')->assertOk()->assertJsonCount(2, 'data.warehouses')
+            ->assertJsonPath('data.entitlements.has_ai_chatbot', true)->assertJsonPath('data.entitlements.has_forecasting', false);
+        $this->assertContains('company.ai.use', $response->json('data.permissions'));
+        $this->assertNotContains('company.dashboard.view', $response->json('data.permissions'));
+        WarehouseUser::query()->where('user_id', $manager->id)->where('warehouse_id', $first->id)->delete();
+        $this->send('GET', '/workspace-access')->assertOk()->assertJsonCount(1, 'data.warehouses')
+            ->assertJsonPath('data.warehouses.0.id', (string) $second->id);
+        $permissions->revoke($administrator, $manager, 'company.warehouses.view');
+        $this->send('GET', '/workspace-access')->assertOk()->assertJsonPath('data.warehouses', null);
+        $this->send('GET', '/workspace-access?company_id='.$foreign->company_id)->assertUnprocessable();
+        $managerSession = $this->cookie;
+        $this->login($administrator);
+        $this->send('PATCH', '/employees/'.$manager->id.'/role', ['role' => 'purchasing_officer'])->assertOk();
+        $this->cookie = $managerSession;
+        $response = $this->send('GET', '/workspace-access')->assertOk()->assertJsonPath('data.role', 'purchasing_officer')
+            ->assertJsonPath('data.warehouses', null);
+        $this->assertContains('company.suppliers.view', $response->json('data.permissions'));
+        $this->assertNotContains('company.ai.use', $response->json('data.permissions'));
+        $this->assertNotContains('company.dashboard.view', $response->json('data.permissions'));
+    }
+
+    public function test_workspace_access_restrictions_and_revoked_sessions(): void
+    {
+        $company = $this->company();
+        $administrator = $this->user($company, UserRole::CompanyAdmin);
+        $employee = $this->user($company);
+        $this->assign($employee, $this->warehouse($company), $administrator);
+        $subscription = $this->subscribe($company, ['plan_snapshot' => ['has_forecasting' => true]]);
+        $employee->forceFill(['must_change_password' => true])->save();
+        $this->login($employee);
+        $this->send('GET', '/workspace-access')->assertOk()->assertJsonPath('data.reason_code', 'password_change_required')
+            ->assertJsonPath('data.operations_allowed', false)->assertJsonPath('data.warehouses', null)
+            ->assertJsonPath('data.entitlements.has_forecasting', false);
+        $this->send('GET', '/notifications')->assertForbidden()->assertJsonPath('code', 'password_change_required');
+        $this->send('PATCH', '/api/auth/password', $this->passwordChange())->assertNoContent();
+        $this->send('GET', '/workspace-access')->assertOk()->assertJsonPath('data.operations_allowed', true)->assertJsonCount(1, 'data.warehouses');
+        $company->forceFill(['status' => CompanyStatus::Suspended])->save();
+        $this->send('GET', '/workspace-access')->assertOk()->assertJsonPath('data.reason_code', 'company_inactive')->assertJsonPath('data.warehouses', null);
+        $this->send('GET', '/notifications')->assertForbidden()->assertJsonPath('code', 'company_inactive');
+        $company->forceFill(['status' => CompanyStatus::Active])->save();
+        $subscription->forceFill(['expires_at' => now()->subMinute()])->save();
+        $this->send('GET', '/workspace-access')->assertOk()->assertJsonPath('data.reason_code', 'subscription_inactive')->assertJsonPath('data.subscription_state', 'expired');
+        $this->send('GET', '/notifications/unread-count')->assertForbidden()->assertJsonPath('code', 'subscription_inactive');
+        $subscription->forceFill(['expires_at' => now()->addDay()])->save();
+        $this->purchase($company, 10);
+        $this->send('GET', '/workspace-access')->assertOk()->assertJsonPath('data.subscription_state', 'overlapping')->assertJsonPath('data.operations_allowed', false);
+        $oldCookie = $this->cookie;
+        $oldSession = DB::table('sessions')->where('id', session()->getId())->first();
+        $this->login($administrator);
+        $subscription->forceFill(['status' => 'cancelled'])->save();
+        $this->send('PATCH', '/employees/'.$employee->id.'/deactivate')->assertOk();
+        $this->send('PATCH', '/employees/'.$employee->id.'/activate')->assertOk();
+        DB::table('sessions')->insert((array) $oldSession);
+        $this->cookie = $oldCookie;
+        $this->send('GET', '/workspace-access')->assertUnauthorized();
+        $this->login($employee, 'A different permanent password');
+        $employee->forceFill(['is_active' => false])->save();
+        $this->send('GET', '/workspace-access')->assertForbidden();
+    }
+
+    public function test_employee_notifications_require_recipient_ownership_and_effective_permission(): void
+    {
+        $company = $this->company();
+        $this->subscribe($company, ['plan_snapshot' => ['has_forecasting' => true]]);
+        $administrator = $this->user($company, UserRole::CompanyAdmin);
+        $employee = $this->user($company, UserRole::WarehouseManager);
+        $other = $this->user($company);
+        $foreign = $this->user($this->company());
+        $notificationService = app(NotificationService::class);
+        foreach ([$employee, $other, $foreign] as $recipient) {
+            $notificationService->send($recipient, $recipient->company_id, 'test.notice', 'Personal notice', 'Personal message', 'notice', ['subscription_id' => 999]);
+        }
+        $notificationService->send($employee, $company->id, 'inventory_intelligence', 'Administrative alert', 'Administrative alert', 'alert', []);
+        app(PermissionService::class)->grant($administrator, $employee, 'company.forecasting.view');
+        $this->login($employee);
+        $id = $this->send('GET', '/notifications')->assertOk()->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.data', [])->json('data.0.id');
+        $this->send('GET', '/notifications/unread-count')->assertOk()->assertJsonPath('data.count', 1);
+        foreach ([$other, $foreign] as $recipient) {
+            $this->send('PATCH', '/notifications/'.$recipient->notifications()->firstOrFail()->id.'/read', (object) [])->assertNotFound();
+        }
+        $this->send('PATCH', '/notifications/'.$id.'/read', (object) [])->assertNoContent();
+        $this->send('PATCH', '/notifications/'.$id.'/read', (object) [])->assertNoContent();
+        $notificationService->send($employee, $company->id, 'test.notice', 'Second notice', 'Another message', 'notice-2', []);
+        $this->send('PATCH', '/notifications/read-all', (object) [])->assertNoContent();
+        $this->send('GET', '/notifications/unread-count')->assertOk()->assertJsonPath('data.count', 0);
+        $this->assertNull($other->notifications()->firstOrFail()->read_at);
+        $this->assertNull($foreign->notifications()->firstOrFail()->read_at);
+        $this->assertNull($employee->notifications()->where('type', 'inventory_intelligence')->firstOrFail()->read_at);
+        app(PermissionService::class)->revoke($administrator, $employee, 'company.notifications.view');
+        $this->send('GET', '/notifications')->assertForbidden()->assertJsonPath('code', 'permission_denied');
+        $this->send('PATCH', '/notifications/read-all', (object) [])->assertForbidden();
     }
 
     protected function setUp(): void

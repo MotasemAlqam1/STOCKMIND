@@ -32,7 +32,7 @@ function termsColumns(number) {
   ]
 }
 
-export function SupplierPartManagement({ supplier }) {
+export function SupplierPartManagement({ supplier, readOnly }) {
   const { t, number, language } = useLocale()
   const list = useCallback((query, signal) => supplierParts.list(supplier.id, query, signal), [supplier.id])
   const get = useCallback((partId, signal) => supplierParts.get(supplier.id, partId, signal), [supplier.id])
@@ -40,12 +40,12 @@ export function SupplierPartManagement({ supplier }) {
     title: 'Supplier parts', add: 'Associate part', detail: 'Supplier-part details', edit: 'Edit purchasing terms',
     createLabel: 'Save relationship', fields: purchasingFields, createFields: associateFields,
     reason: 'Deactivation keeps the relationship and previous purchasing terms in history.',
-    list, get, create: payload => supplierParts.create(supplier.id, payload), duplicate: true,
+    list, get, readOnly, create: payload => supplierParts.create(supplier.id, payload), duplicate: true,
     update: (partId, payload) => supplierParts.update(supplier.id, partId, payload),
     activate: partId => supplierParts.activate(supplier.id, partId), deactivate: partId => supplierParts.deactivate(supplier.id, partId),
     blockCreate: !supplier.is_active, parentBlocked: row => !supplier.is_active || row.part?.is_active === false,
-    notice: !supplier.is_active && 'Activate the supplier before adding or activating relationships.',
-    recordNotice: row => !supplier.is_active || row.part?.is_active === false ? 'Activate the supplier and part before activating this relationship.' : '',
+    notice: !readOnly && !supplier.is_active && 'Activate the supplier before adding or activating relationships.',
+    recordNotice: row => !readOnly && (!supplier.is_active || row.part?.is_active === false) ? 'Activate the supplier and part before activating this relationship.' : '',
     pickers: { part_id: partPicker }, sorts: termsSorts,
     subject: row => partName(row.part, language) ?? `#${row.part_id}`,
     columns: open => [

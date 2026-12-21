@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Badge, Card, Details, Empty } from '../../../components/ui'
+import { canUsePurchaseRecommendation } from '../../../context/workspaceAccess.mjs'
 import { useAuth, useLocale } from '../../../context/contexts'
 import { useResource } from '../../../hooks/useResource'
 import { suppliers } from '../../../services/catalog'
@@ -55,8 +56,8 @@ export function Recommendations({ warehouse, part, window, version }) {
 
 function Proposal({ proposal, data, warehouse, part }) {
   const { t } = useLocale()
-  const { user, companyStatus } = useAuth()
-  const eligible = user.role === 'company_admin' && companyStatus.data?.operations_allowed
+  const { user, access } = useAuth()
+  const eligible = canUsePurchaseRecommendation(access, warehouse)
     && proposal.status === 'order_recommended' && validQuantity(proposal.recommended_quantity)
   const leadSupply = (BigInt(proposal.lead_inventory_position) - BigInt(data.units_on_hand)).toString()
   const money = value => <IntelligenceValue value={value} suffix={' ' + data.currency} />

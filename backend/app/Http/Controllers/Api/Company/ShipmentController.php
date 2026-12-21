@@ -3,9 +3,15 @@
 namespace App\Http\Controllers\Api\Company;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Company\{ProcurementQuery, ShipmentMutation};
-use App\Http\Resources\Company\{ReceivingOrderOptionResource, ShipmentConfirmationResource, ShipmentResource};
-use App\Services\Company\Procurement\{ShipmentConfirmationService, ShipmentReadService, ShipmentService};
+use App\Http\Requests\Company\ProcurementQuery;
+use App\Http\Requests\Company\ShipmentMutation;
+use App\Http\Resources\Company\ReceivingOrderOptionResource;
+use App\Http\Resources\Company\ShipmentConfirmationResource;
+use App\Http\Resources\Company\ShipmentResource;
+use App\Http\Resources\Company\ShipmentWorksheetResource;
+use App\Services\Company\Procurement\ShipmentConfirmationService;
+use App\Services\Company\Procurement\ShipmentReadService;
+use App\Services\Company\Procurement\ShipmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
@@ -30,6 +36,13 @@ class ShipmentController extends Controller
     public function show(ProcurementQuery $request, string $shipment): ShipmentResource
     {
         return new ShipmentResource($this->reads->shipment($request->user(), ProcurementQuery::orderId($shipment)));
+    }
+
+    public function worksheet(ProcurementQuery $request, string $shipment): JsonResponse
+    {
+        $worksheet = $this->reads->worksheet($request->user(), ProcurementQuery::orderId($shipment));
+
+        return (new ShipmentWorksheetResource($worksheet))->response()->header('Cache-Control', 'private, no-store');
     }
 
     public function store(ShipmentMutation $request): JsonResponse

@@ -1,4 +1,7 @@
 import { Route, Routes, useParams } from 'react-router'
+import { useAuth } from '../../../context/contexts'
+import { canOpenPurchaseOrderForm, canReceiveShipment } from '../../../context/workspaceAccess.mjs'
+import { CompanyAccessDenied } from '../../auth/CompanyAccess'
 import { NotFoundPage } from '../../auth/AuthPages'
 import { OrderDetail, OrderEditor, OrderList } from './PurchasingOrders'
 import { Arrival, ShipmentDetail, ShipmentList } from './Shipments'
@@ -16,18 +19,19 @@ function ShipmentRoute({ step }) {
 }
 
 export default function ProcurementWorkspace({ area }) {
+  const { access } = useAuth()
   return area === 'orders' ? <Routes>
     <Route index element={<OrderList />} />
-    <Route path="new" element={<OrderEditor />} />
+    <Route path="new" element={canOpenPurchaseOrderForm(access) ? <OrderEditor /> : <CompanyAccessDenied />} />
     <Route path=":id" element={<OrderRoute />} />
-    <Route path=":id/edit" element={<OrderRoute edit />} />
+    <Route path=":id/edit" element={canOpenPurchaseOrderForm(access, true) ? <OrderRoute edit /> : <CompanyAccessDenied />} />
     <Route path="*" element={<NotFoundPage />} />
   </Routes> : <Routes>
     <Route index element={<ShipmentList />} />
-    <Route path="new" element={<Arrival />} />
+    <Route path="new" element={canReceiveShipment(access) ? <Arrival /> : <CompanyAccessDenied />} />
     <Route path=":id" element={<ShipmentRoute />} />
-    <Route path=":id/inspection" element={<ShipmentRoute step="inspection" />} />
-    <Route path=":id/allocations" element={<ShipmentRoute step="allocations" />} />
+    <Route path=":id/inspection" element={canReceiveShipment(access, 'inspection') ? <ShipmentRoute step="inspection" /> : <CompanyAccessDenied />} />
+    <Route path=":id/allocations" element={canReceiveShipment(access, 'allocations') ? <ShipmentRoute step="allocations" /> : <CompanyAccessDenied />} />
     <Route path="*" element={<NotFoundPage />} />
   </Routes>
 }

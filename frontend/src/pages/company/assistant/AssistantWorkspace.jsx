@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { MessageSquare } from 'lucide-react'
 import { ActionError, Badge, Button, Card, Details, Empty, InputField, LinkButton, PageHeader, ResourceState, SelectField, Submit, TextareaField } from '../../../components/ui'
-import { useLocale } from '../../../context/contexts'
+import { canAccessWarehouse, canAskAssistant, canOperate } from '../../../context/workspaceAccess.mjs'
+import { useAuth, useLocale } from '../../../context/contexts'
 import { useResource } from '../../../hooks/useResource'
 import { parts } from '../../../services/catalog'
-import { subscriptions } from '../../../services/company'
 import { assistant, paymentAiError } from '../../../services/paymentsAi'
 import { purchaseOrders } from '../../../services/procurement'
 import { warehouses } from '../../../services/warehouses'
@@ -117,9 +117,11 @@ function CursorActions({ back, next }) {
   </div>
 }
 
-function Composer({ scope, conversation, forecasting, onSent, onCheck, checking = false }) {
+function Composer({ scope, conversation, onSent, onCheck, checking = false }) {
+  const { access } = useAuth()
+  const availableTopics = Object.keys(topics).filter(key => canAskAssistant(access, key))
   const { language, t } = useLocale()
-  const [intent, setIntent] = useState(scope?.intent ?? 'stock_on_hand')
+  const [intent, setIntent] = useState(scope?.intent ?? availableTopics[0])
   const [warehouse, setWarehouse] = useState(scope?.warehouse ?? '')
   const [subject, setSubject] = useState(scope?.subject ?? '')
   const [question, setQuestion] = useState('')
@@ -138,8 +140,7 @@ function Composer({ scope, conversation, forecasting, onSent, onCheck, checking 
     params.set('warehouse_id', warehouse)
     return purchaseOrders.list(params, signal).then(data => ({ ...data, data: data.data.map(withOrderName) }))
   }, [warehouse])
-  const allowed = safeId(warehouse) && safeId(subject) && question.trim() && validWindow && validHorizon
-    && (!topics[intent].forecasting || forecasting)
+  const allowed = canAskAssistant(access, intent) && canAccessWarehouse(access, warehouse) && safeId(warehouse) && safeId(subject) && question.trim() && validWindow && validHorizon
   useEffect(() => () => running.current?.abort(), [])
 
   async function send(event) {
@@ -176,14 +177,16 @@ function Composer({ scope, conversation, forecasting, onSent, onCheck, checking 
     }
   }
 
+  if (!intent || !canAskAssistant(access, intent) || (scope && !canAccessWarehouse(access, scope.warehouse))) {
+    return <Card><Empty title="This conversation has no available source scope." /></Card>
+  }
   const fields = error?.fields ?? {}
   return <Card title={scope ? 'Ask a follow-up question' : 'New conversation'}>
     <form className="assistant-content stack" onSubmit={send}>
       {!scope ? <div className="assistant-selectors">
         <SelectField label="Topic" name="intent" value={intent} disabled={busy} error={fields.intent}
           onChange={event => { setIntent(event.target.value); setSubject(''); setHorizon(''); setWindowDays('') }}>
-          {Object.entries(topics).filter(([, item]) => !item.forecasting || forecasting).map(([key, item]) =>
-            <option key={key} value={key}>{t(item.label)}</option>)}
+          {availableTopics.map(key => <option key={key} value={key}>{t(topics[key].label)}</option>)}
         </SelectField>
         <RecordPicker label="Warehouse" name="assistant-warehouse" loader={warehouses.list} get={warehouses.get} value={warehouse}
           error={fields['args.warehouse_id']} onChange={id => { if (!busy) { setWarehouse(id); setSubject('') } }} />
@@ -213,7 +216,7 @@ function Composer({ scope, conversation, forecasting, onSent, onCheck, checking 
   </Card>
 }
 
-function Conversation({ keyValue, forecasting, onSent, onCheck }) {
+function Conversation({ keyValue, onSent, onCheck }) {
   const { t } = useLocale()
   const [pages, setPages] = useState([])
   const [knownScope, setKnownScope] = useState(null)
@@ -234,7 +237,7 @@ function Conversation({ keyValue, forecasting, onSent, onCheck }) {
         </>}</ResourceState>
       </div>
     </Card>
-    {scope && history.data && <Composer scope={scope} conversation={keyValue} forecasting={forecasting}
+    {scope && history.data && <Composer scope={scope} conversation={keyValue}
       onSent={() => { setPages([]); history.refresh(); onSent(keyValue) }}
       onCheck={() => { setPages([]); history.refresh(); onCheck() }} />}
     {history.data && !scope && <Card><Empty title="This conversation has no available source scope."
@@ -242,7 +245,7 @@ function Conversation({ keyValue, forecasting, onSent, onCheck }) {
   </div>
 }
 
-function Assistant({ forecasting }) {
+function Assistant() {
   const { t, date } = useLocale()
   const { conversation } = useParams()
   const navigate = useNavigate()
@@ -277,23 +280,20 @@ function Assistant({ forecasting }) {
         </>}</ResourceState>
       </div>
     </Card>
-    {conversation ? <Conversation key={conversation} keyValue={conversation} forecasting={forecasting}
+    {conversation ? <Conversation key={conversation} keyValue={conversation}
       onSent={sent} onCheck={refreshConversations} />
-      : <Composer key="new" forecasting={forecasting} onSent={sent} onCheck={refreshConversations}
+      : <Composer key="new" onSent={sent} onCheck={refreshConversations}
         checking={list.loading || Boolean(list.error)} />}
   </div>
 }
 
 export default function AssistantWorkspace() {
   const { t } = useLocale()
-  const subscription = useResource(subscriptions.current)
+  const { access } = useAuth()
   return <div className="stack page-stack">
     <PageHeader title="AI assistant" description="Ask about verified inventory and purchasing records." />
-    <ResourceState resource={subscription}>{({ subscription: purchased }) =>
-      purchased?.plan_snapshot?.has_ai_chatbot === true
-        ? <Assistant forecasting={purchased.plan_snapshot.has_forecasting === true} />
-        : <Card><Empty title="AI assistant unavailable" detail="Your purchased subscription does not include the AI assistant." />
-          <div className="company-card-body"><LinkButton to="/company/subscription" variant="secondary">{t('Subscription')}</LinkButton></div></Card>
-    }</ResourceState>
+    {canOperate(access, 'company.ai.use') ? <Assistant />
+      : <Card><Empty title="AI assistant unavailable" detail="Your purchased subscription does not include the AI assistant." />
+        {access.role === 'company_admin' && <div className="company-card-body"><LinkButton to="/company/subscription" variant="secondary">{t('Subscription')}</LinkButton></div>}</Card>}
   </div>
 }

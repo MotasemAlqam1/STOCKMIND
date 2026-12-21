@@ -3,7 +3,8 @@ import { shelfLabel } from '../../../utils/locationPresentation.mjs'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ListPage } from '../../../components/ListPage'
 import { Badge, Button, Card, DataTable, Details, Dialog, Feedback, InputField, LinkButton, PageHeader, ResourceState, Submit, TextareaField } from '../../../components/ui'
-import { useLocale } from '../../../context/contexts'
+import { canAccessWarehouse, canOperate, canReceiveShipment, canVisitCompanyArea } from '../../../context/workspaceAccess.mjs'
+import { useAuth, useLocale } from '../../../context/contexts'
 import { useAction } from '../../../hooks/useAction'
 import { useResource } from '../../../hooks/useResource'
 import { incomingShipments } from '../../../services/procurement'
@@ -15,16 +16,17 @@ const options = (query, signal) => incomingShipments.options(query, signal)
   .then(page => ({ ...page, data: page.data.map(row => ({ ...row, name: row.order_number })) }))
 
 export function ShipmentList() {
+  const { access } = useAuth()
   const { t, date } = useLocale()
   return <ListPage toolbarFilter="status" title="Shipments" emptyTitle="No shipments yet" className="procurement-table" loader={incomingShipments.list} defaultSort="id" searchMinimum={2}
-    actions={<LinkButton to={shipmentBase + '/new'}>{t('Record arrival')}</LinkButton>}
+    actions={canReceiveShipment(access) && <LinkButton to={shipmentBase + '/new'}>{t('Record arrival')}</LinkButton>}
     filters={[{ key: 'search' }, { key: 'status', label: 'Status', options: shipmentStates },
-      { key: 'purchase_order_id', label: 'Purchase order ID', type: 'text' },
+      ...(canVisitCompanyArea(access, 'purchase-orders') ? [{ key: 'purchase_order_id', label: 'Purchase order ID', type: 'text' }] : []),
       { key: 'shipment_number', label: 'Shipment number', type: 'text', maxLength: 64 }]}
     sorts={[[ 'id', 'ID' ], ['status', 'Status'], ['arrived_at', 'Arrived at']]}
     columns={[
       { label: 'Shipment number', wide: true, render: row => <Link to={shipmentBase + '/' + row.id}><Reference>{row.shipment_number}</Reference></Link> },
-      { label: 'Order number', wide: true, render: row => <Link to={orderBase + '/' + row.purchase_order_id}><Reference>{row.order_number}</Reference></Link> },
+      { label: 'Order number', wide: true, render: row => canVisitCompanyArea(access, 'purchase-orders') ? <Link to={orderBase + '/' + row.purchase_order_id}><Reference>{row.order_number}</Reference></Link> : <Reference>{row.order_number}</Reference> },
       { label: 'Warehouse', wide: true, render: row => <Reference>{row.warehouse.name}</Reference> },
       { label: 'Status', render: row => <Badge value={row.status} /> },
       { label: 'Arrived at', render: row => date(row.arrived_at, true) },
@@ -88,31 +90,36 @@ export function ShipmentDetail({ id }) {
 }
 
 function ShipmentSummary({ shipment, refresh, feedback }) {
+  const { access } = useAuth()
+  const canConfirm = canOperate(access, 'company.shipments.confirm')
+  const receive = canOperate(access, 'company.shipments.receive')
   const { t, number, date } = useLocale()
   const [step, setStep] = useState('')
   const path = shipmentBase + '/' + shipment.id
   const draft = shipment.status === 'draft'
-  const ready = shipment.items.length > 0 && shipment.items.every(item => item.accepted_quantity === item.allocated_quantity)
+  const destinationsAllowed = access.role === 'company_admin' || access.warehouses === null
+    || shipment.items.every(item => item.allocations.every(row => canAccessWarehouse(access, row.shelf?.warehouse?.id)))
+  const ready = destinationsAllowed && shipment.items.length > 0 && shipment.items.every(item => item.accepted_quantity === item.allocated_quantity)
   function reload() { setStep(''); refresh() }
   return <>
     <div className="page-actions">
-      <LinkButton variant="secondary" to={orderBase + '/' + shipment.purchase_order_id}>{t('View purchase order')}</LinkButton>
+      {canVisitCompanyArea(access, 'purchase-orders') && <LinkButton variant="secondary" to={orderBase + '/' + shipment.purchase_order_id}>{t('View purchase order')}</LinkButton>}
       {draft && <>
-        <LinkButton variant="secondary" to={path + '/inspection'}>{t('Inspect shipment')}</LinkButton>
-        {!!shipment.items.length && <LinkButton variant="secondary" to={path + '/allocations'}>{t('Allocate stock')}</LinkButton>}
-        <Button disabled={!ready} onClick={() => setStep('confirm')}>{t('Review confirmation')}</Button>
-        <Button variant="secondary" onClick={() => setStep('notes')}>{t('Edit arrival notes')}</Button>
-        <Button variant="secondary" onClick={() => setStep('cancel')}>{t('Cancel shipment')}</Button>
+        {canReceiveShipment(access, 'inspection') && <LinkButton variant="secondary" to={path + '/inspection'}>{t('Inspect shipment')}</LinkButton>}
+        {canReceiveShipment(access, 'allocations') && !!shipment.items.length && <LinkButton variant="secondary" to={path + '/allocations'}>{t('Allocate stock')}</LinkButton>}
+        {canConfirm && <Button disabled={!ready} onClick={() => setStep('confirm')}>{t('Review confirmation')}</Button>}
+        {receive && <><Button variant="secondary" onClick={() => setStep('notes')}>{t('Edit arrival notes')}</Button>
+        <Button variant="secondary" onClick={() => setStep('cancel')}>{t('Cancel shipment')}</Button></>}
       </>}
     </div>
-    {draft && !ready && <p className="muted">{t('Save inspection and allocate every accepted unit before confirming.')}</p>}
+    {draft && canConfirm && !ready && <p className="muted">{t('Save inspection and allocate every accepted unit before confirming.')}</p>}
     <Card title="Shipment details"><Details items={[
       ['Status', <Badge value={shipment.status} />], ['Order number', <Reference>{shipment.order_number}</Reference>],
       ['Warehouse', <Reference>{shipment.warehouse.name}</Reference>], ['Arrived at', date(shipment.arrived_at, true)],
       ['Notes', shipment.notes], ['Confirmed at', date(shipment.confirmed_at, true)],
     ]} /></Card>
     <Card title="Shipment items" className="procurement-table"><DataTable rows={shipment.items} columns={[
-      { label: 'Part ID', render: item => <Link to={'/company/inventory?' + queryId('part_id', item.part_id)}><Reference>#{item.part_id}</Reference></Link> },
+      { label: 'Part ID', render: item => canVisitCompanyArea(access, 'inventory') ? <Link to={'/company/inventory?' + queryId('part_id', item.part_id)}><Reference>#{item.part_id}</Reference></Link> : <Reference>#{item.part_id}</Reference> },
       ...[['Gross received', 'received_quantity'], ['Rejected quantity', 'rejected_quantity'], ['Accepted quantity', 'accepted_quantity'],
         ['Allocated quantity', 'allocated_quantity']].map(([label, key]) => ({ label, render: item => number(item[key]) })),
       { label: 'Rejection reason', wide: true, render: item => item.rejection_reason ?? '—' },
@@ -121,22 +128,23 @@ function ShipmentSummary({ shipment, refresh, feedback }) {
       </li>)}</ul> : '—' },
     ]} /></Card>
     {shipment.confirmation && <ConfirmationReceipt receipt={shipment.confirmation} />}
-    {step === 'confirm' && <ConfirmationDialog shipment={shipment} close={() => setStep('')} reload={reload}
+    {draft && canConfirm && ready && step === 'confirm' && <ConfirmationDialog shipment={shipment} close={() => setStep('')} reload={reload}
       success={result => { feedback(result.meta.replayed ? 'Original shipment confirmation recovered.' : 'Shipment confirmed.'); reload() }} />}
-    {step === 'notes' && <MutationDialog title="Save arrival notes" field={{ label: 'Notes', name: 'notes' }} initial={shipment.notes ?? ''}
+    {draft && receive && step === 'notes' && <MutationDialog title="Save arrival notes" field={{ label: 'Notes', name: 'notes' }} initial={shipment.notes ?? ''}
       execute={notes => incomingShipments.update(shipment.id, { revision: shipment.revision, notes: notes || null })}
       finish={() => { feedback('Arrival notes saved.'); reload() }} close={() => setStep('')} reload={reload} />}
-    {step === 'cancel' && <MutationDialog title="Cancel shipment" text="Cancel this draft and release its reserved quantities?"
+    {draft && receive && step === 'cancel' && <MutationDialog title="Cancel shipment" text="Cancel this draft and release its reserved quantities?"
       execute={() => incomingShipments.cancel(shipment.id, { revision: shipment.revision })}
       finish={() => { feedback('Shipment cancelled.'); reload() }} close={() => setStep('')} reload={reload} />}
   </>
 }
 
 function ConfirmationReceipt({ receipt }) {
+  const { access } = useAuth()
   const { number, t } = useLocale()
   return <Card title="Confirmation receipt" className="procurement-table">
     {receipt.movements.length ? <DataTable rows={receipt.movements} columns={[
-      { label: 'Movement ID', render: row => <Link to={'/company/inventory/movements/' + row.id}><Reference>#{row.id}</Reference></Link> },
+      { label: 'Movement ID', render: row => canVisitCompanyArea(access, 'inventory') ? <Link to={'/company/inventory/movements/' + row.id}><Reference>#{row.id}</Reference></Link> : <Reference>#{row.id}</Reference> },
       { label: 'Shelf ID', render: row => <Reference>#{row.to_shelf_id}</Reference> },
       { label: 'Quantity', align: 'end', render: row => number(row.quantity) },
       { label: 'Destination before', align: 'end', render: row => number(row.destination_quantity_before) },

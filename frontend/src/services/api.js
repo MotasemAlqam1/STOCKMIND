@@ -25,9 +25,9 @@ api.interceptors.response.use(response => response, async error => {
     await api.get('/sanctum/csrf-cookie').catch(() => {})
     window.dispatchEvent(new Event('stockmind:verify-session'))
   }
-  if (status === 403 && path?.startsWith('/api/company/') && path !== '/api/company/account-status'
-    && ['password_change_required', 'company_inactive', 'subscription_inactive'].includes(code)) {
-    window.dispatchEvent(new CustomEvent('stockmind:company-restricted', { detail: code }))
+  if ([403, 404].includes(status) && path?.startsWith('/api/company/')
+    && !['/api/company/account-status', '/api/company/workspace-access'].includes(path)) {
+    window.dispatchEvent(new CustomEvent('stockmind:company-access-denied', { detail: code }))
   }
   throw error
 })

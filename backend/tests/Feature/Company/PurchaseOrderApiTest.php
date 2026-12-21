@@ -3,7 +3,10 @@
 namespace Tests\Feature\Company;
 
 use App\Enums\UserRole;
-use App\Models\{Company, PurchaseOrderItem, User, Warehouse};
+use App\Models\Company;
+use App\Models\PurchaseOrderItem;
+use App\Models\User;
+use App\Models\Warehouse;
 use App\Services\PermissionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
@@ -264,6 +267,87 @@ class PurchaseOrderApiTest extends InventoryApiTestCase
         $this->assertDatabaseHas('purchase_order_items', ['id' => $order['items'][0]['id'], 'received_quantity' => 0]);
         $this->assertDatabaseHas('purchase_orders', ['id' => $order['id'], 'notes' => null]);
         $this->assertDatabaseCount('shipment_items', 1);
+    }
+
+    public function test_purchasing_officer_hands_approved_order_to_warehouse_roles_without_posting_stock(): void
+    {
+        [$company, $admin, $warehouse, $supplier, $part] = $this->supply();
+        [, , , $foreignSupplier] = $this->supply();
+        [, $shelf] = $this->location($warehouse);
+        $this->balance($company, $part, $shelf, 5);
+        $officer = $this->account($company, UserRole::PurchasingOfficer);
+        $employee = $this->account($company, UserRole::WarehouseEmployee);
+        $manager = $this->account($company, UserRole::WarehouseManager);
+        foreach ([$officer, $employee, $manager] as $actor) {
+            $this->assign($actor, $warehouse, $admin);
+        }
+        $otherWarehouse = $this->warehouse($company);
+        $permissions = app(PermissionService::class);
+        $this->login($officer);
+        $this->send('GET', "/api/company/suppliers/$foreignSupplier")->assertNotFound();
+        $supplierPath = "/api/company/suppliers/$supplier";
+        $this->send('PATCH', $supplierPath, ['notes' => 'Verified contact'])->assertOk();
+        $permissions->revoke($admin, $officer, 'company.suppliers.manage');
+        $this->send('GET', "$supplierPath/parts")->assertOk();
+        $this->send('PATCH', $supplierPath, ['notes' => 'Denied'])->assertForbidden();
+        $this->send('PATCH', "$supplierPath/parts/$part", ['unit_cost' => '21.000'])->assertForbidden();
+        $permissions->resetOverride($admin, $officer, 'company.suppliers.manage');
+        $permissions->revoke($admin, $officer, 'company.suppliers.view');
+        $this->send('GET', $supplierPath)->assertForbidden();
+        $this->send('GET', "$supplierPath/parts")->assertForbidden();
+        $permissions->resetOverride($admin, $officer, 'company.suppliers.view');
+
+        $this->send('POST', self::PATH, $this->body($otherWarehouse, $supplier, $part))->assertForbidden();
+        $draft = $this->createOrder($warehouse, $supplier, $part, 'CROSS-ROLE');
+        $line = $draft['items'][0]['id'];
+        $pending = $this->action($draft, 'submit')->assertOk()->assertJsonPath('data.status', 'pending_approval')->json('data');
+        $this->action($pending, 'approve')->assertForbidden();
+        $this->action($pending, 'reject', ['rejection_reason' => 'Not authorized'])->assertForbidden();
+        $this->action($pending, 'cancel', ['cancellation_reason' => 'Not authorized'])->assertForbidden();
+        $this->login($admin);
+        $approved = $this->action($pending, 'approve')->assertOk()->assertJsonPath('data.status', 'approved')->json('data');
+        $this->login($officer);
+        $this->action($approved, 'mark-ordered')->assertForbidden();
+        $permissions->grant($admin, $officer, 'company.purchase_orders.manage');
+        $ordered = $this->action($approved, 'mark-ordered')->assertOk()->assertJsonPath('data.status', 'ordered')->json('data');
+        $permissions->revoke($admin, $officer, 'company.purchase_orders.manage');
+        $this->action($ordered, 'cancel', ['cancellation_reason' => 'Revoked'])->assertForbidden();
+        $shipments = '/api/company/shipments';
+        $arrival = ['purchase_order_id' => $ordered['id'], 'shipment_number' => 'CROSS-ROLE-ARRIVAL'];
+        $this->send('POST', $shipments, $arrival)->assertForbidden();
+        $this->send('POST', '/receipts', ['part_id' => $part, 'shelf_id' => $shelf, 'quantity' => 1, 'notes' => 'Denied'],
+            'c180fd3f-ea93-4295-9566-fe13d5127623')->assertForbidden();
+
+        $this->login($employee);
+        $shipment = $this->send('POST', $shipments, $arrival)->assertCreated()->json('data');
+        $path = $shipments.'/'.$shipment['id'];
+        $this->send('GET', $path.'/worksheet')->assertOk()->assertJsonPath('data.lines.0.available_to_receive_quantity', 2);
+        $shipment = $this->send('PUT', $path.'/inspection', ['revision' => $shipment['revision'], 'items' => [[
+            'purchase_order_item_id' => $line, 'received_quantity' => 2, 'rejected_quantity' => 0,
+        ]]])->assertOk()->json('data');
+        $shipment = $this->send('PUT', $path.'/allocations', ['revision' => $shipment['revision'], 'allocations' => [[
+            'shipment_item_id' => $shipment['items'][0]['id'], 'shelf_id' => (string) $shelf, 'quantity' => 2,
+        ]]])->assertOk()->json('data');
+        $confirmation = ['revision' => $shipment['revision']];
+        $this->send('PUT', $path.'/confirmation', $confirmation)->assertForbidden();
+        $this->assertDatabaseCount('stock_movements', 0);
+
+        $this->login($manager);
+        $original = $this->send('PUT', $path.'/confirmation', $confirmation)->assertOk()
+            ->assertJsonPath('meta.replayed', false)->assertJsonPath('data.movements.0.destination_quantity_before', 5)
+            ->assertJsonPath('data.movements.0.destination_quantity_after', 7)->json('data');
+        $retry = $this->send('PUT', $path.'/confirmation', $confirmation)->assertOk()->assertJsonPath('meta.replayed', true)->json('data');
+        $this->assertSame($original, $retry);
+        $this->assertDatabaseCount('stock_movements', 1);
+        $this->assertDatabaseHas('inventory', ['shelf_id' => $shelf, 'part_id' => $part, 'quantity' => 7]);
+
+        $this->login($officer);
+        $this->send('GET', $path)->assertOk()->assertJsonPath('data.status', 'confirmed');
+        $this->send('GET', $path.'/worksheet')->assertForbidden();
+        $this->send('PUT', $path.'/confirmation', $confirmation)->assertForbidden();
+        $this->send('GET', '/summary?warehouse_id='.$warehouse->id.'&part_id='.$part)->assertOk()->assertJsonPath('data.units_on_hand', '7');
+        $this->send('GET', self::PATH.'/'.$ordered['id'])->assertOk()->assertJsonPath('data.status', 'received')
+            ->assertJsonPath('data.items.0.accepted_quantity', 2)->assertJsonMissingPath('data.items.0.reserved_quantity');
     }
 
     private function supply(): array

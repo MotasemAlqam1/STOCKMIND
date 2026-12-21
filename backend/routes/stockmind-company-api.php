@@ -1,10 +1,32 @@
 <?php
 
-use App\Http\Controllers\Api\Company\{
-    AccountStatusController, DashboardController, EmployeeController, NotificationController, PaymentController,
-    PermissionController, ProfileController, RoleController, SettingsController, SubscriptionController, WarehouseAssignmentController
-};
+use App\Http\Controllers\Api\Company\AccountStatusController;
+use App\Http\Controllers\Api\Company\DashboardController;
+use App\Http\Controllers\Api\Company\EmployeeController;
+use App\Http\Controllers\Api\Company\NotificationController;
+use App\Http\Controllers\Api\Company\PaymentController;
+use App\Http\Controllers\Api\Company\PermissionController;
+use App\Http\Controllers\Api\Company\ProfileController;
+use App\Http\Controllers\Api\Company\RoleController;
+use App\Http\Controllers\Api\Company\SettingsController;
+use App\Http\Controllers\Api\Company\SubscriptionController;
+use App\Http\Controllers\Api\Company\WarehouseAssignmentController;
+use App\Http\Controllers\Api\Company\WorkspaceAccessController;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('company')->name('company.')
+    ->middleware(['auth:sanctum', 'user.active', 'role:company_admin,warehouse_manager,warehouse_employee,purchasing_officer', 'tenant.session', 'tenant'])
+    ->group(function () {
+        Route::get('workspace-access', [WorkspaceAccessController::class, 'show'])->name('workspace-access.show');
+
+        Route::middleware(['password.changed', 'permission:company.notifications.view'])->group(function () {
+            Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+            Route::get('notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('notifications.unread');
+            Route::patch('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.readAll');
+            Route::patch('notifications/{notification}/read', [NotificationController::class, 'read'])
+                ->whereNumber('notification')->name('notifications.read');
+        });
+    });
 
 Route::prefix('company')->name('company.')
     ->middleware(['auth:sanctum', 'user.active', 'role:company_admin', 'tenant.session', 'tenant'])
@@ -20,14 +42,6 @@ Route::prefix('company')->name('company.')
                 Route::get('plan-usage', [SubscriptionController::class, 'usage'])->name('subscriptions.usage');
                 Route::get('payments', [PaymentController::class, 'index'])->name('payments.index');
                 Route::get('payments/{payment}', [PaymentController::class, 'show'])->whereNumber('payment')->name('payments.show');
-            });
-
-            Route::middleware('permission:company.notifications.view')->group(function () {
-                Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
-                Route::get('notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('notifications.unread');
-                Route::patch('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.readAll');
-                Route::patch('notifications/{notification}/read', [NotificationController::class, 'read'])
-                    ->whereNumber('notification')->name('notifications.read');
             });
 
             Route::get('profile', [ProfileController::class, 'show'])->name('profile.show');

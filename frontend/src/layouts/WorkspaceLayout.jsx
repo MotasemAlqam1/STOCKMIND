@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import { Bell, Building2, ChevronDown, ChevronLeft, LogOut, Menu, Settings, ShieldCheck } from 'lucide-react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { Link, matchPath, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth, useLocale } from '../context/contexts'
 import { useAction } from '../hooks/useAction'
 import { useResource } from '../hooks/useResource'
@@ -14,14 +14,20 @@ import './company-management.css'
 
 function Navigation({ sections, base, label, onNavigate, compact }) {
   const { t } = useLocale()
+  const { pathname } = useLocation()
+  const destinations = sections.map(([path]) => path.startsWith('/') ? path : base + '/' + path)
   return <nav className="side-nav" aria-label={t(label)}>
-    {sections.map(([path, label, Icon, group], index) => <Fragment key={path}>
-      {!compact && group && group !== sections[index - 1]?.[3] && <span className="side-nav-group">{t(group)}</span>}
-      <NavLink to={path.startsWith('/') ? path : base + '/' + path} onClick={onNavigate}
-        title={compact ? t(label) : undefined} aria-label={t(label)}>
-        <Icon size={19} aria-hidden="true" /><span>{t(label)}</span>
-      </NavLink>
-    </Fragment>)}
+    {sections.map(([path, label, Icon, group], index) => {
+      const destination = destinations[index]
+      const activeChild = destinations.some(child => child.startsWith(destination + '/') && matchPath({ path: child, end: false }, pathname))
+      return <Fragment key={path}>
+        {!compact && group && group !== sections[index - 1]?.[3] && <span className="side-nav-group">{t(group)}</span>}
+        <NavLink to={destination} end={activeChild} onClick={onNavigate}
+          title={compact ? t(label) : undefined} aria-label={t(label)}>
+          <Icon size={19} aria-hidden="true" /><span>{t(label)}</span>
+        </NavLink>
+      </Fragment>
+    })}
   </nav>
 }
 
@@ -50,7 +56,8 @@ function NotificationPreview({ count, revision, notifications, base }) {
   </details>
 }
 
-export function WorkspaceLayout({ base, label, navLabel, sections, notifications, home = base + '/dashboard' }) {
+export function WorkspaceLayout({ base, label, navLabel, sections, notifications, home = base + '/dashboard',
+  profilePath = base + '/profile', profileLabel = 'Profile' }) {
   const { user, logout } = useAuth()
   const { t } = useLocale()
   const action = useAction()
@@ -58,7 +65,7 @@ export function WorkspaceLayout({ base, label, navLabel, sections, notifications
   const [collapsed, setCollapsed] = useState(false)
   const [drawerFor, setDrawerFor] = useState(null)
   const [revision, setRevision] = useState(0)
-  const unread = useResource(notifications.count, '', true, revision)
+  const unread = useResource(notifications?.count, '', Boolean(notifications), revision)
   const refreshUnread = () => setRevision(value => value + 1)
   const initials = user?.name?.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase() ?? ''
   const platform = base === '/platform'
@@ -92,7 +99,7 @@ export function WorkspaceLayout({ base, label, navLabel, sections, notifications
         <span className="workspace-context"><bdi>{workspaceName}</bdi></span>
         <div className="topbar-actions">
           <PreferencesControls />
-          <NotificationPreview key={location.key} count={unread.data} revision={revision} notifications={notifications} base={base} />
+          {notifications && <NotificationPreview key={location.key} count={unread.data} revision={revision} notifications={notifications} base={base} />}
           <details className="dropdown account-menu">
             <summary className="account-trigger">
               <span className="sr-only">{t('Account menu')}{' '}</span>
@@ -101,7 +108,7 @@ export function WorkspaceLayout({ base, label, navLabel, sections, notifications
               <ChevronDown size={15} aria-hidden="true" />
             </summary>
             <div className="dropdown-panel">
-              <Link to={base + '/profile'} className="dropdown-link" onClick={event => { event.currentTarget.closest('details').open = false }}><Settings size={17} />{t('Profile')}</Link>
+              <Link to={profilePath} className="dropdown-link" onClick={event => { event.currentTarget.closest('details').open = false }}><Settings size={17} />{t(profileLabel)}</Link>
               <Button variant="ghost" busy={action.busy} onClick={() => void action.run(logout)}><LogOut size={17} />{t('Sign out')}</Button>
             </div>
           </details>

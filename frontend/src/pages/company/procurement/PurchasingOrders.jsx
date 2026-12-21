@@ -1,8 +1,10 @@
 import { partName } from '../../../utils/partPresentation.mjs'
 import { useCallback, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ListPage } from '../../../components/ListPage'
+import { CompanyAccessDenied } from '../../auth/CompanyAccess'
 import { Badge, Button, Card, DataTable, Details, Feedback, InputField, LinkButton, PageHeader, ResourceState, Submit, TextareaField } from '../../../components/ui'
+import { canAccessWarehouse, canOpenPurchaseOrderForm, canOperate, canReceiveShipment, canUsePurchaseRecommendation, canVisitCompanyArea, purchaseOrderTransitions } from '../../../context/workspaceAccess.mjs'
 import { useAuth, useLocale } from '../../../context/contexts'
 import { useAction } from '../../../hooks/useAction'
 import { useResource } from '../../../hooks/useResource'
@@ -14,10 +16,6 @@ import { RecordPicker } from '../operations/RecordPicker'
 import { Money, MutationDialog, Reference, ReviewError } from './ProcurementUI'
 import { maxQuantity, numberFormat, orderBase, orderStates, queryId, shipmentBase, validQuantity } from './options'
 
-const actionsByStatus = {
-  draft: ['submit', 'cancel'], pending_approval: ['approve', 'reject', 'cancel'],
-  approved: ['mark-ordered', 'cancel'], ordered: ['cancel'], partially_received: ['cancel'],
-}
 const transitions = {
   submit: ['Submit for approval', 'Submit the current order for approval?'],
   approve: ['Approve order', 'Approve the reviewed items and historical prices?'],
@@ -27,11 +25,18 @@ const transitions = {
 }
 
 export function OrderList() {
+  const { access } = useAuth()
+  const canCreate = canOpenPurchaseOrderForm(access)
   const { t, date } = useLocale()
+  const [params] = useSearchParams()
+  const warehouse = params.get('warehouse_id')
+  if (warehouse && access.role !== 'company_admin' && access.warehouses && !canAccessWarehouse(access, warehouse)) return <CompanyAccessDenied />
   return <ListPage toolbarFilter="status" className="procurement-table" title="Purchase orders" emptyTitle="No purchase orders yet" loader={purchaseOrders.list} defaultSort="id" searchMinimum={2}
-    actions={<LinkButton to={orderBase + '/new'}>{t('New purchase order')}</LinkButton>}
+    actions={canCreate && <LinkButton to={orderBase + '/new'}>{t('New purchase order')}</LinkButton>}
     filters={[{ key: 'search' }, { key: 'status', label: 'Status', options: orderStates },
-      { key: 'warehouse_id', label: 'Warehouse ID', type: 'text' }, { key: 'supplier_id', label: 'Supplier ID', type: 'text' },
+      ...(access.role === 'company_admin' ? [{ key: 'warehouse_id', label: 'Warehouse ID', type: 'text' }]
+        : access.warehouses ? [{ key: 'warehouse_id', label: 'Warehouse', options: access.warehouses.map(row => ({ value: row.id, label: row.name })) }] : []),
+      ...(canOperate(access, 'company.suppliers.view') ? [{ key: 'supplier_id', label: 'Supplier ID', type: 'text' }] : []),
       { key: 'order_number', label: 'Order number', type: 'text', maxLength: 64 }]}
     sorts={[[ 'id', 'ID' ], ['status', 'Status'], ['created_at', 'Created'], ['expected_delivery_date', 'Expected delivery']]}
     columns={[
@@ -56,6 +61,8 @@ export function OrderDetail({ id }) {
 }
 
 function OrderSummary({ order, refresh, feedback }) {
+  const { access, user } = useAuth()
+  const mayEdit = canOpenPurchaseOrderForm(access, true)
   const { t, number, date, language } = useLocale()
   const [step, setStep] = useState('')
   const path = orderBase + '/' + order.id
@@ -63,11 +70,11 @@ function OrderSummary({ order, refresh, feedback }) {
   function reload() { setStep(''); refresh() }
   return <>
     <div className="page-actions">
-      {order.status === 'draft' && <LinkButton to={path + '/edit'} variant="secondary">{t('Edit order')}</LinkButton>}
-      {(actionsByStatus[order.status] ?? []).map(key => <Button key={key} variant={key === 'cancel' || key === 'reject' ? 'secondary' : 'primary'}
+      {mayEdit && order.status === 'draft' && <LinkButton to={path + '/edit'} variant="secondary">{t('Edit order')}</LinkButton>}
+      {purchaseOrderTransitions(access, order, user.id).map(key => <Button key={key} variant={key === 'cancel' || key === 'reject' ? 'secondary' : 'primary'}
         onClick={() => setStep(key)}>{t(transitions[key][0])}</Button>)}
-      <LinkButton variant="secondary" to={shipmentBase + '?' + queryId('purchase_order_id', order.id)}>{t('View shipments')}</LinkButton>
-      {['ordered', 'partially_received'].includes(order.status) && <LinkButton variant="secondary"
+      {canVisitCompanyArea(access, 'shipments') && <LinkButton variant="secondary" to={shipmentBase + '?' + queryId('purchase_order_id', order.id)}>{t('View shipments')}</LinkButton>}
+      {canReceiveShipment(access) && ['ordered', 'partially_received'].includes(order.status) && <LinkButton variant="secondary"
         to={shipmentBase + '/new?' + queryId('purchase_order_id', order.id)}>{t('Record arrival')}</LinkButton>}
     </div>
     <Card title="Purchase order details"><Details items={[
@@ -78,7 +85,7 @@ function OrderSummary({ order, refresh, feedback }) {
       ...(order.cancellation_reason ? [['Cancellation reason', order.cancellation_reason]] : []),
     ]} /></Card>
     <Card title="Order items" className="procurement-table"><DataTable rows={order.items} columns={[
-      { label: 'Part', wide: true, render: item => <Link to={'/company/inventory?' + queryId('part_id', item.part_id)}><Reference>{partName(item.part, language) ?? item.part_id}</Reference></Link> },
+      { label: 'Part', wide: true, render: item => canVisitCompanyArea(access, 'inventory') && item.part ? <Link to={'/company/inventory?' + queryId('part_id', item.part_id)}><Reference>{partName(item.part, language) ?? item.part_id}</Reference></Link> : <Reference>{partName(item.part, language) ?? item.part_id}</Reference> },
       { label: 'Unit cost', align: 'end', render: item => <Money value={item.unit_cost} currency={order.currency} /> },
       { label: 'Line total', align: 'end', render: item => <Money value={item.line_total} currency={order.currency} /> },
       ...[['Ordered quantity', 'ordered_quantity'], ['Gross received', 'gross_received_quantity'], ['Accepted quantity', 'accepted_quantity'],
@@ -95,11 +102,11 @@ function OrderSummary({ order, refresh, feedback }) {
 
 export function OrderEditor({ id }) {
   const { t } = useLocale()
-  const { user, companyStatus } = useAuth()
+  const { user, access } = useAuth()
   const location = useLocation()
   const resource = useResource(purchaseOrders.get, id, Boolean(id))
   const proposal = location.state?.intelligence
-  if (!id) return proposal && user.role === 'company_admin' && companyStatus.data?.operations_allowed
+  if (!id) return proposal && canUsePurchaseRecommendation(access, proposal.warehouse)
     && proposal.user === String(user.id) && [proposal.warehouse, proposal.part, proposal.supplier].every(intelligenceId)
     && validQuantity(proposal.quantity) ? <IntelligenceOrder key={location.key} proposal={proposal} /> : <OrderForm />
   return <ResourceState resource={resource}>{order => order.status === 'draft'
@@ -138,6 +145,7 @@ function newLine() {
 }
 
 function OrderForm({ order, reload, prefill, notice }) {
+  const { access } = useAuth()
   const { t } = useLocale()
   const navigate = useNavigate()
   const action = useAction()
@@ -166,7 +174,7 @@ function OrderForm({ order, reload, prefill, notice }) {
     event.preventDefault()
     const problems = {}
     if (!order && !numberFormat.test(fields.number.trim())) problems.order_number = ['Enter a valid document number.']
-    if (!fields.warehouse) problems.warehouse_id = ['Choose a valid record.']
+    if (!fields.warehouse || (access.role !== 'company_admin' && !canAccessWarehouse(access, fields.warehouse))) problems.warehouse_id = ['Choose a valid record.']
     if (!fields.supplier) problems.supplier_id = ['Choose a valid record.']
     const seen = new Set()
     lines.forEach((line, index) => {

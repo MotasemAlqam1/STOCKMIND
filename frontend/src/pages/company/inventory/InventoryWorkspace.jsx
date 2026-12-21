@@ -3,6 +3,8 @@ import { shelfLabel } from '../../../utils/locationPresentation.mjs'
 import { Link, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
 import { ListPage } from '../../../components/ListPage'
 import { Card, Details, LinkButton, PageHeader, ResourceState } from '../../../components/ui'
+import { canAccessWarehouse, canOpenStockForm } from '../../../context/workspaceAccess.mjs'
+import { CompanyAccessDenied } from '../../auth/CompanyAccess'
 import { useAuth, useLocale } from '../../../context/contexts'
 import { useResource } from '../../../hooks/useResource'
 import { balanceFilters, inventory } from '../../../services/inventory'
@@ -41,12 +43,22 @@ function InventorySummary() {
   </Card>
 }
 
+function useScopedFilters(filters) {
+  const { access } = useAuth()
+  if (access.role === 'company_admin') return filters
+  return filters.map(filter => filter.key === 'warehouse_id'
+    ? { key: 'warehouse_id', label: 'Warehouse', options: (access.warehouses ?? []).map(row => ({ value: row.id, label: row.name })) }
+    : filter)
+}
+
 function Balances() {
+  const { access } = useAuth()
+  const scopedFilters = useScopedFilters(filters)
   const { t, number } = useLocale()
-  return <ListPage title="Inventory" toolbarFilter="warehouse_id" loader={inventory.list} filters={filters} feedback={<InventorySummary />}
+  return <ListPage title="Inventory" toolbarFilter="warehouse_id" loader={inventory.list} filters={scopedFilters} feedback={<InventorySummary />}
     defaultSort="id" defaultDirection="asc" sorts={[[ 'id', 'ID'], ['quantity', 'Quantity'], ['updated_at', 'Updated at']]}
     actions={<><LinkButton to={base + '/movements'} variant="secondary">{t('Movement history')}</LinkButton>
-      {Object.entries(operations).map(([key, label]) => <LinkButton key={key} to={base + '/stock/' + key}
+      {Object.entries(operations).filter(([key]) => canOpenStockForm(access, key)).map(([key, label]) => <LinkButton key={key} to={base + '/stock/' + key}
         variant={key === 'receipt' ? 'primary' : 'secondary'}>{t(label)}</LinkButton>)}</>}
     columns={[
       { label: 'Part', wide: true, render: row => <Link to={base + '/' + row.id} className="inline-link"><PartLabel part={row.part} /></Link> },
@@ -72,8 +84,9 @@ function BalanceDetails() {
 }
 
 function History() {
+  const scopedFilters = useScopedFilters(historyFilters)
   const { t, number, date } = useLocale()
-  return <ListPage title="Movement history" toolbarFilter="movement_type" dateMode="timestamp" emptyTitle="No stock movements yet" loader={inventory.movements} filters={historyFilters}
+  return <ListPage title="Movement history" toolbarFilter="movement_type" dateMode="timestamp" emptyTitle="No stock movements yet" loader={inventory.movements} filters={scopedFilters}
     defaultSort="occurred_at" sorts={[[ 'occurred_at', 'Occurred at'], ['id', 'ID']]}
     actions={<LinkButton variant="secondary" to={base}>{t('Inventory')}</LinkButton>}
     columns={[
@@ -110,14 +123,18 @@ function MovementDetails() {
 
 function OperationRoute() {
   const { operation } = useParams()
-  const { user } = useAuth()
+  const { user, access } = useAuth()
   const storageKey = stockStorageKey(user, operation)
-  return Object.hasOwn(operations, operation)
+  return canOpenStockForm(access, operation)
     ? <StockForm key={storageKey ?? operation} operation={operation} storageKey={storageKey} />
-    : <Balances />
+    : <CompanyAccessDenied />
 }
 
 export default function InventoryWorkspace() {
+  const { access } = useAuth()
+  const [params] = useSearchParams()
+  const warehouse = params.get('warehouse_id')
+  if (warehouse && access.warehouses && access.role !== 'company_admin' && !canAccessWarehouse(access, warehouse)) return <CompanyAccessDenied />
   return <Routes>
     <Route index element={<Balances />} />
     <Route path=":id" element={<BalanceDetails />} />

@@ -2,8 +2,9 @@ import { partName } from '../../../utils/partPresentation.mjs'
 import { floorLabel, shelfLabel } from '../../../utils/locationPresentation.mjs'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { ActionError, Button, Card, Details, Dialog, InputField, PageHeader, ResourceState, SelectField, Submit, TextareaField } from '../../../components/ui'
-import { useLocale } from '../../../context/contexts'
+import { ActionError, Button, Card, Details, Dialog, Empty, InputField, LinkButton, PageHeader, ResourceState, SelectField, Submit, TextareaField } from '../../../components/ui'
+import { canAccessWarehouse } from '../../../context/workspaceAccess.mjs'
+import { useAuth, useLocale } from '../../../context/contexts'
 import { useAction } from '../../../hooks/useAction'
 import { useResource } from '../../../hooks/useResource'
 import { parts } from '../../../services/catalog'
@@ -56,6 +57,8 @@ function Preview({ part, source, destination, quantity }) {
 }
 
 export function StockForm({ operation, storageKey }) {
+  const { access } = useAuth()
+  const inScope = location => access.role === 'company_admin' || canAccessWarehouse(access, location.warehouse)
   const { t, number, language } = useLocale()
   const navigate = useNavigate()
   const [part, setPart] = useState('')
@@ -74,6 +77,8 @@ export function StockForm({ operation, storageKey }) {
   const transfer = operation === 'transfer'
   const deducts = operation === 'issue' || (operation === 'adjustment' && direction === 'out')
   const requiresNotes = operation === 'receipt' || operation === 'adjustment' || (operation === 'issue' && reason === 'other')
+  const pendingInScope = !pending?.restored || access.role === 'company_admin'
+    || (pending.warehouseIds?.length === (transfer ? 2 : 1) && pending.warehouseIds.every(id => canAccessWarehouse(access, id)))
   const count = /^\d+$/.test(quantity) && Number(quantity) >= 1 && Number(quantity) <= MAX_QUANTITY ? Number(quantity) : 0
 
   useEffect(() => {
@@ -88,13 +93,13 @@ export function StockForm({ operation, storageKey }) {
   }
 
   function createPayload() {
-    const located = source.shelf
+    const located = inScope(source) ? source.shelf : ''
     const next = {}
     const validId = value => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))
     const required = ['Choose a valid record.']
     if (!validId(part)) next.part_id = required
     if (!validId(located)) next[transfer ? 'from_shelf_id' : 'shelf_id'] = required
-    if (transfer && (!validId(destination.shelf) || destination.shelf === located)) {
+    if (transfer && (!inScope(destination) || !validId(destination.shelf) || destination.shelf === located)) {
       next.to_shelf_id = [destination.shelf === located && located ? 'Choose a different destination shelf.' : required[0]]
     }
     if (!count) next.quantity = ['Enter a whole quantity from 1 to 4,294,967,295.']
@@ -113,8 +118,10 @@ export function StockForm({ operation, storageKey }) {
   }
 
   function send(payload) {
+    if (!pendingInScope) return
     void action.run(async () => {
-      const original = pending ?? { key: crypto.randomUUID(), payload: Object.freeze(payload), uncertain: false }
+      const original = pending ?? { key: crypto.randomUUID(), payload: Object.freeze(payload), uncertain: false,
+        warehouseIds: transfer ? [source.warehouse, destination.warehouse] : [source.warehouse] }
       const command = { ...original, retained: retainPendingStock(storageKey, operation, original) }
       setPending(command)
       try {
@@ -146,6 +153,12 @@ export function StockForm({ operation, storageKey }) {
     if (payload && transfer) setConfirm(payload)
     else if (payload) send(payload)
   }
+
+  if (!pendingInScope) return <div className="stack page-stack">
+    <PageHeader title={operations[operation]} back={base} />
+    <Card><Empty title="This account cannot access the requested area."
+      action={<LinkButton to={base + '/movements'}>{t('Movement history')}</LinkButton>} /></Card>
+  </div>
 
   return <div className="stack page-stack">
     <PageHeader title={operations[operation]} back={base} />

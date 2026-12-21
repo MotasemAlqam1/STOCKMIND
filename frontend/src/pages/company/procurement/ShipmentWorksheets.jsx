@@ -3,10 +3,11 @@ import { floorLabel } from '../../../utils/locationPresentation.mjs'
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Button, Card, Details, InputField, PageHeader, ResourceState, Submit, TextareaField } from '../../../components/ui'
-import { useLocale } from '../../../context/contexts'
+import { canAccessWarehouse } from '../../../context/workspaceAccess.mjs'
+import { useAuth, useLocale } from '../../../context/contexts'
 import { useAction } from '../../../hooks/useAction'
 import { useResource } from '../../../hooks/useResource'
-import { incomingShipments, purchaseOrders } from '../../../services/procurement'
+import { incomingShipments } from '../../../services/procurement'
 import { floors, shelves, warehouses } from '../../../services/warehouses'
 import { RecordPicker } from '../operations/RecordPicker'
 import { ReviewError } from './ProcurementUI'
@@ -15,19 +16,13 @@ import { maxQuantity, shipmentBase, validQuantity } from './options'
 const titleFor = step => step === 'inspection' ? 'Inspect shipment' : 'Allocate stock'
 
 export function Worksheet({ id, step }) {
-  const { t } = useLocale()
-  const shipment = useResource(incomingShipments.get, id)
-  const orderId = shipment.data?.purchase_order_id
-  const order = useResource(purchaseOrders.get, orderId, Boolean(orderId && shipment.data.status === 'draft'))
-  function reload() { shipment.refresh(); order.refresh() }
+  const shipment = useResource(incomingShipments.worksheet, id)
   return <div className="stack page-stack">
     <PageHeader title={titleFor(step)} back={shipmentBase + '/' + id} />
-    <ResourceState resource={shipment}>{draft => draft.status !== 'draft'
-      ? <p>{t('Only draft shipments can be edited.')}</p>
-      : <ResourceState resource={order}>{purchase => step === 'inspection'
-        ? <Inspection key={draft.revision} shipment={draft} order={purchase} reload={reload} />
-        : <Allocation key={draft.revision} shipment={draft} order={purchase} reload={reload} />}</ResourceState>
-    }</ResourceState>
+    <ResourceState resource={shipment}>{draft => step === 'inspection'
+      ? <Inspection key={draft.revision} shipment={draft} reload={shipment.refresh} />
+      : <Allocation key={draft.revision} shipment={draft} reload={shipment.refresh} />}
+    </ResourceState>
   </div>
 }
 
@@ -39,7 +34,7 @@ function useWorksheetAction(shipment, send, message) {
   return { action, save }
 }
 
-function Inspection({ shipment, order, reload }) {
+function Inspection({ shipment, reload }) {
   const { t, number, language } = useLocale()
   const { action, save } = useWorksheetAction(shipment, incomingShipments.inspect, 'Inspection saved.')
   const [lines, setLines] = useState(() => Object.fromEntries(shipment.items.map(item => [item.purchase_order_item_id, {
@@ -49,26 +44,22 @@ function Inspection({ shipment, order, reload }) {
   const previous = new Map(shipment.items.map(item => [item.purchase_order_item_id, item]))
   const [issues, setIssues] = useState({})
   const blank = { gross: '', rejected: '0', reason: '' }
-  const active = order.items.filter(line => lines[line.id]?.gross !== undefined && lines[line.id].gross !== '')
+  const active = shipment.lines.filter(line => lines[line.id]?.gross !== undefined && lines[line.id].gross !== '')
   function update(id, field, value) {
     setLines(current => ({ ...current, [id]: { ...blank, ...current[id], [field]: value } }))
-  }
-  function available(line) {
-    const own = previous.get(line.id)?.received_quantity ?? 0
-    return Math.min(line.outstanding_quantity, (line.available_to_receive_quantity ?? line.outstanding_quantity) + own)
   }
   function submit(event) {
     event.preventDefault()
     const problems = {}
     const items = []
-    for (const line of order.items) {
+    for (const line of shipment.lines) {
       const values = lines[line.id] ?? blank
       const allocated = previous.get(line.id)?.allocated_quantity ?? 0
       if (!values.gross) {
         if (allocated) problems[line.id] = 'Reduce allocations before removing or reducing this item.'
         continue
       }
-      if (!validQuantity(values.gross) || Number(values.gross) > available(line)
+      if (!validQuantity(values.gross) || Number(values.gross) > line.available_to_receive_quantity
         || !validQuantity(values.rejected, 0) || Number(values.rejected) > Number(values.gross)) {
         problems[line.id] = 'Review received and rejected quantities.'
       } else if (Number(values.gross) - Number(values.rejected) < allocated) {
@@ -86,7 +77,7 @@ function Inspection({ shipment, order, reload }) {
   return <form className="stack operation-form" onSubmit={submit} noValidate>
     <p className="muted">{t('Enter gross and rejected units for each arriving item. Leave gross blank for items outside this shipment.')}</p>
     <fieldset className="stack procurement-fieldset" disabled={action.busy}>
-      {order.items.map((line, index) => {
+      {shipment.lines.map((line, index) => {
         const values = lines[line.id] ?? blank
         const sentIndex = active.findIndex(item => item.id === line.id)
         const errors = action.error?.fields
@@ -95,11 +86,11 @@ function Inspection({ shipment, order, reload }) {
           ? Math.max(0, Number(values.gross) - Number(values.rejected)) : 0
         return <Card key={line.id} title={partName(line.part, language) ?? '#' + line.part_id}>
           <Details items={[
-            ['Outstanding quantity', number(line.outstanding_quantity)], ['Available for this shipment', number(available(line))],
+            ['Outstanding quantity', number(line.outstanding_quantity)], ['Available for this shipment', number(line.available_to_receive_quantity)],
             ['Accepted quantity', number(accepted)], ['Allocated quantity', number(allocated)],
           ]} />
           <div className="form-grid procurement-fields">
-            <InputField label="Gross received" name={'gross-' + index} type="number" min={1} max={available(line)}
+            <InputField label="Gross received" name={'gross-' + index} type="number" min={1} max={line.available_to_receive_quantity}
               step={1} dir="ltr" value={values.gross} onChange={e => update(line.id, 'gross', e.target.value)}
               error={errors?.['items.' + sentIndex + '.received_quantity']} />
             <InputField label="Rejected quantity" name={'rejected-' + index} type="number" min={0} max={values.gross || maxQuantity}
@@ -121,14 +112,15 @@ function Inspection({ shipment, order, reload }) {
 
 const blankAllocation = () => ({ key: crypto.randomUUID(), warehouse: null, floor: null, shelf: null, quantity: '' })
 
-function Allocation({ shipment, order, reload }) {
+function Allocation({ shipment, reload }) {
+  const { access } = useAuth()
   const { t, number, language } = useLocale()
   const { action, save } = useWorksheetAction(shipment, incomingShipments.allocate, 'Allocations saved.')
   const [lines, setLines] = useState(() => Object.fromEntries(shipment.items.map(item => [item.id, item.allocations.map(row => ({
     key: row.id, warehouse: row.shelf.warehouse, floor: row.shelf.floor, shelf: row.shelf, quantity: String(row.quantity),
   }))])))
   const [issues, setIssues] = useState({})
-  const parts = new Map(order.items.map(line => [line.id, partName(line.part, language) ?? '#' + line.part_id]))
+  const parts = new Map(shipment.lines.map(line => [line.id, partName(line.part, language) ?? '#' + line.part_id]))
   const count = Object.values(lines).reduce((sum, group) => sum + group.length, 0)
   const totals = new Map(shipment.items.map(item => [item.id, lines[item.id].reduce((sum, row) =>
     sum + (validQuantity(row.quantity) ? Number(row.quantity) : 0), 0)]))
@@ -145,7 +137,7 @@ function Allocation({ shipment, order, reload }) {
       const seen = new Set()
       for (const row of lines[item.id]) {
         const shelf = row.shelf?.id ?? ''
-        if (!shelf || seen.has(String(shelf)) || !validQuantity(row.quantity)) {
+        if (!shelf || (access.role !== 'company_admin' && !canAccessWarehouse(access, row.warehouse?.id)) || seen.has(String(shelf)) || !validQuantity(row.quantity)) {
           problems[item.id] = 'Choose distinct shelves and enter valid quantities.'
         }
         seen.add(String(shelf))

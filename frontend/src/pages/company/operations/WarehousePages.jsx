@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { Badge, Button, Card, Feedback, LinkButton, PageHeader, ResourceState } from '../../../components/ui'
-import { useLocale } from '../../../context/contexts'
+import { canOperate } from '../../../context/workspaceAccess.mjs'
+import { useAuth, useLocale } from '../../../context/contexts'
 import { useResource } from '../../../hooks/useResource'
 import { floors, shelves, warehouses } from '../../../services/warehouses'
 import { floorFields, shelfFields, warehouseFields } from './fields'
@@ -16,9 +17,12 @@ const warehouseReason = 'Deactivate floors and shelves first. Stock, open purcha
 const warehouseGroups = [{ title: 'Warehouse information', fields: warehouseFields }]
 
 export function WarehouseList() {
+  const { access } = useAuth()
+  const admin = access.role === 'company_admin'
+  const add = admin && canOperate(access, 'company.warehouses.manage') && <AddRecord to={`${base}/new`}>Add warehouse</AddRecord>
   return <OperationsList title="Warehouses" description="Manage warehouses and their storage locations." loader={warehouses.list}
-    actions={<AddRecord to={`${base}/new`}>Add warehouse</AddRecord>} feedback={<Capacity kind="warehouses" compact />}
-    emptyTitle="No warehouses yet" emptyAction={<AddRecord to={`${base}/new`}>Add warehouse</AddRecord>}
+    actions={add} feedback={admin && <Capacity kind="warehouses" compact />}
+    emptyTitle={admin ? "No warehouses yet" : "No assigned warehouses"} emptyAction={add}
     columns={[
       { label: 'Name', render: row => <RecordLink to={`${base}/${row.id}`} record={row} /> },
       { label: 'Code', render: row => <Identifier value={row.code} /> },
@@ -44,7 +48,7 @@ export function WarehouseForm() {
   </div>
 }
 
-function FloorManagement({ warehouse }) {
+function FloorManagement({ warehouse, manage }) {
   const { t, number } = useLocale()
   const list = useCallback((query, signal) => floors.list(warehouse.id, query, signal), [warehouse.id])
   const [adding, setAdding] = useState(false)
@@ -53,7 +57,7 @@ function FloorManagement({ warehouse }) {
 
   return <>
     <OperationsList embedded title="Floors" loader={list} revision={revision} feedback={<Feedback message={feedback} />}
-      actions={warehouse.is_active && <AddRecord onClick={() => setAdding(true)}>Add floor</AddRecord>}
+      actions={manage && warehouse.is_active && <AddRecord onClick={() => setAdding(true)}>Add floor</AddRecord>}
       filters={[...standardFilters, { key: 'floor_number', label: 'Floor number', min: -32768, max: 32767 }]}
       sorts={[[ 'floor_number', 'Floor number'], ['name', 'Name'], ['id', 'ID'], ['created_at', 'Created at'], ['is_active', 'Status']]}
       columns={[
@@ -61,7 +65,7 @@ function FloorManagement({ warehouse }) {
         { label: 'Floor number', render: row => <Identifier value={number(row.floor_number)} /> }, statusColumn,
       ]} />
     {!warehouse.is_active && <p className="muted">{t('Activate the warehouse before adding or activating floors.')}</p>}
-    {adding && <RecordForm dialogTitle="Add floor" fields={floorFields} submitLabel="Create floor"
+    {manage && adding && <RecordForm dialogTitle="Add floor" fields={floorFields} submitLabel="Create floor"
       save={payload => floors.create(warehouse.id, payload)} onCancel={() => setAdding(false)} onSaved={() => {
         setAdding(false); setFeedback('Floor saved.'); setRevision(value => value + 1)
       }} />}
@@ -72,6 +76,9 @@ export function WarehouseDetails() {
   const { warehouse: id } = useParams()
   const { state } = useLocation()
   const { t } = useLocale()
+  const { access } = useAuth()
+  const admin = access.role === 'company_admin'
+  const manage = canOperate(access, 'company.warehouses.manage')
   const resource = useResource(warehouses.get, id)
   const [revision, setRevision] = useState(0)
   const [feedback, setFeedback] = useState(state?.feedback)
@@ -81,21 +88,22 @@ export function WarehouseDetails() {
     {!resource.data && <PageHeader title="Warehouse details" back={base} />}
     <ResourceState resource={resource}>{row => <>
       <PageHeader title={<bdi>{row.name}</bdi>} description="Warehouse details" back={base}
-        actions={<><LinkButton to={`/company/inventory?warehouse_id=${id}`} variant="secondary">{t('View stock')}</LinkButton>
-          <LinkButton to={`${base}/${id}/edit`} variant="secondary">{t('Edit warehouse')}</LinkButton>
-          <Lifecycle record={row} reason={warehouseReason} run={() => row.is_active ? warehouses.deactivate(id) : warehouses.activate(id)}
-            onConflict={refreshUsage} onSaved={() => { setFeedback('Warehouse status updated.'); resource.refresh(); refreshUsage() }} /></>} />
+        actions={<>{canOperate(access, 'company.inventory.view') && <LinkButton to={`/company/inventory?warehouse_id=${id}`} variant="secondary">{t('View stock')}</LinkButton>}
+          {manage && <LinkButton to={`${base}/${id}/edit`} variant="secondary">{t('Edit warehouse')}</LinkButton>}
+          {admin && manage && <Lifecycle record={row} reason={warehouseReason} run={() => row.is_active ? warehouses.deactivate(id) : warehouses.activate(id)}
+            onConflict={refreshUsage} onSaved={() => { setFeedback('Warehouse status updated.'); resource.refresh(); refreshUsage() }} />}</>} />
       <Feedback message={feedback} />
       <Card title="Warehouse information"><RecordFacts record={row} items={[
         ['Code', <Identifier value={row.code} />], ['Address', row.address], ['Description', row.description],
       ]} /></Card>
-      <Capacity kind="warehouses" revision={revision} />
-      <FloorManagement warehouse={row} />
+      {admin && <Capacity kind="warehouses" revision={revision} />}
+      <FloorManagement warehouse={row} manage={manage} />
     </>}</ResourceState>
   </div>
 }
 
-function ShelfManagement({ warehouse, floor }) {
+function ShelfManagement({ warehouse, floor, manage, canViewStock }) {
+  const { access } = useAuth()
   const { t } = useLocale()
   const list = useCallback((query, signal) => shelves.list(warehouse.id, floor.id, query, signal), [warehouse.id, floor.id])
   const get = useCallback((id, signal) => shelves.get(warehouse.id, floor.id, id, signal), [warehouse.id, floor.id])
@@ -104,13 +112,13 @@ function ShelfManagement({ warehouse, floor }) {
     reason: 'Positive stock or unfinished allocations block shelf deactivation.', fields: shelfFields, list, get,
     create: payload => shelves.create(warehouse.id, floor.id, payload), update: (id, payload) => shelves.update(warehouse.id, floor.id, id, payload),
     activate: id => shelves.activate(warehouse.id, floor.id, id), deactivate: id => shelves.deactivate(warehouse.id, floor.id, id),
-    blockCreate: !ancestorsActive, parentBlocked: () => !ancestorsActive,
+    readOnly: !manage, blockCreate: !ancestorsActive, parentBlocked: () => !ancestorsActive,
     notice: !ancestorsActive && 'Activate the warehouse and floor before adding or activating shelves.',
     sorts: [['code', 'Code'], ['id', 'ID'], ['created_at', 'Created at'], ['is_active', 'Status']],
     columns: open => [
       { label: 'Code', render: row => <button type="button" className="inline-link operation-inline" onClick={() => open(row.id)}><Identifier value={row.code} /></button> },
       { label: 'Description', render: row => row.description ?? '—' }, statusColumn,
-      { label: 'Inventory', render: row => <LinkButton to={`/company/inventory?shelf_id=${row.id}`} variant="secondary">{t('View stock')}</LinkButton> },
+      { label: 'Inventory', render: row => canViewStock && (access.role === 'company_admin' || row.is_active && ancestorsActive) && <LinkButton to={`/company/inventory?shelf_id=${row.id}`} variant="secondary">{t('View stock')}</LinkButton> },
     ],
     items: row => [['Warehouse', <bdi>{warehouse.name}</bdi>], ['Floor', <bdi>{floor.name}</bdi>],
       ['Code', <Identifier value={row.code} />], ['Description', row.description]],
@@ -121,6 +129,8 @@ function ShelfManagement({ warehouse, floor }) {
 
 export function FloorDetails() {
   const { warehouse: warehouseId, floor: id } = useParams()
+  const { access } = useAuth()
+  const manage = canOperate(access, 'company.warehouses.manage')
   const { t, number } = useLocale()
   const get = useCallback((key, signal) => floors.get(warehouseId, key, signal), [warehouseId])
   const resource = useResource(get, id)
@@ -134,18 +144,18 @@ export function FloorDetails() {
     {(!resource.data || !parent.data) && <PageHeader title="Floor details" back={back} backLabel="Back to warehouse" />}
     <ResourceState resource={parent}>{warehouse => <ResourceState resource={resource}>{row => <>
       <PageHeader title={<bdi>{row.name}</bdi>} description="Floor details" back={back} backLabel="Back to warehouse" actions={<>
-        <Button variant="secondary" onClick={() => setEdit(true)}>{t('Edit floor')}</Button>
+        {manage && <><Button variant="secondary" onClick={() => setEdit(true)}>{t('Edit floor')}</Button>
         <Lifecycle record={row} reason={floorReason} parentBlocked={!warehouse.is_active}
           run={() => row.is_active ? floors.deactivate(warehouseId, id) : floors.activate(warehouseId, id)}
-          onSaved={() => saved('Floor status updated.')} />
+          onSaved={() => saved('Floor status updated.')} /></>}
       </>} />
       <Feedback message={feedback} />
       <Card title="Floor information"><RecordFacts record={row} items={[
         ['Warehouse', <bdi>{warehouse.name}</bdi>], ['Warehouse status', <Badge value={warehouse.is_active ? 'active' : 'inactive'} />],
         ['Floor number', <Identifier value={number(row.floor_number)} />],
       ]} /></Card>
-      <ShelfManagement warehouse={warehouse} floor={row} />
-      {edit && <RecordForm fields={floorFields} record={row} dialogTitle="Edit floor" save={payload => floors.update(warehouseId, id, payload)}
+      <ShelfManagement warehouse={warehouse} floor={row} manage={manage} canViewStock={canOperate(access, 'company.inventory.view')} />
+      {manage && edit && <RecordForm fields={floorFields} record={row} dialogTitle="Edit floor" save={payload => floors.update(warehouseId, id, payload)}
         onCancel={() => setEdit(false)} onSaved={() => saved('Floor saved.')} />}
     </>}</ResourceState>}</ResourceState>
   </div>

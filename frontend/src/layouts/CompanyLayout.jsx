@@ -1,11 +1,14 @@
-import { Activity, Bell, Boxes, Building2, ClipboardList, CreditCard, LayoutDashboard, MessageSquare, Package, PackageCheck, ScrollText, Settings, Shapes, ShieldCheck, Truck, Users, Warehouse } from 'lucide-react'
+import { Activity, Bell, Boxes, Building2, Download, Upload, ClipboardList, CreditCard, LayoutDashboard, MessageSquare, Package, PackageCheck, ScrollText, Settings, Shapes, ShieldCheck, Truck, Users, Warehouse } from 'lucide-react'
 import { useAuth } from '../context/contexts'
+import { canOpenStockForm, canVisitCompanyArea, companyDestination } from '../context/workspaceAccess.mjs'
 import { notifications } from '../services/company'
 import { WorkspaceLayout } from './WorkspaceLayout'
 
 const operational = [
   ['dashboard', 'Dashboard', LayoutDashboard, 'Overview'],
   ['inventory', 'Inventory', Boxes, 'Stock management'],
+  ['inventory/stock/receipt', 'Stock receipt', Download, 'Stock management'],
+  ['inventory/stock/issue', 'Stock issue', Upload, 'Stock management'],
   ['warehouses', 'Warehouses', Warehouse, 'Stock management'],
   ['parts', 'Auto parts', Package, 'Stock management'],
   ['categories', 'Categories', Shapes, 'Stock management'],
@@ -26,9 +29,18 @@ const account = [
 ]
 
 export function CompanyLayout() {
-  const { user, companyStatus } = useAuth()
-  const allowed = companyStatus.data?.operations_allowed
-  return <WorkspaceLayout key={user.id} base="/company" label="Company administration" navLabel="Company navigation"
-    home={allowed ? '/company/dashboard' : '/account-status'}
-    notifications={notifications} sections={allowed ? [...operational, ...account] : account} />
+  const { user, access } = useAuth()
+  const administrator = access.role === 'company_admin'
+  const sections = [...operational, ...account].filter(([area]) => {
+    if (area.startsWith('inventory/stock/')) {
+      return access.role === 'warehouse_employee' && canOpenStockForm(access, area.split('/').at(-1))
+    }
+    return area === '/account-status' || canVisitCompanyArea(access, area)
+  })
+  const scopeKey = JSON.stringify([user.id, access.company_id, access.role, access.operations_allowed, access.permissions, access.entitlements,
+    access.warehouses?.map(warehouse => warehouse.id) ?? null])
+  return <WorkspaceLayout key={scopeKey} base="/company" label={administrator ? 'Company administration' : 'Company workspace'} navLabel="Company navigation"
+    home={companyDestination(access)} profilePath={administrator ? '/company/profile' : '/change-password'}
+    profileLabel={administrator ? 'Profile' : 'Change password'}
+    notifications={canVisitCompanyArea(access, 'notifications') ? notifications : null} sections={sections} />
 }

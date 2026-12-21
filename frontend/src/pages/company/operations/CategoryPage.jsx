@@ -1,3 +1,5 @@
+import { useAuth } from '../../../context/contexts'
+import { canOperate } from '../../../context/workspaceAccess.mjs'
 import { categories } from '../../../services/catalog'
 import { categoryFields } from './fields'
 import { MetadataRecords } from './MetadataRecords'
@@ -16,5 +18,6 @@ const config = {
 }
 
 export default function CategoryPage() {
-  return <MetadataRecords config={config} embedded={false} />
+  const { access } = useAuth()
+  return <MetadataRecords config={{ ...config, readOnly: access.role !== 'company_admin' || !canOperate(access, 'company.categories.manage') }} embedded={false} />
 }
