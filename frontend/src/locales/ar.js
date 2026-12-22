@@ -365,7 +365,11 @@ export const arabic = {
   "warehouse_manager": "مدير المستودع",
   "{count} active": "{count} نشط",
   "{count} expiring in 30 days": "{count} تنتهي خلال 30 يوماً",
-  "{count} results": "{count} نتيجة",
+  "No results": "لا توجد نتائج",
+  "One result": "نتيجة واحدة",
+  "Two results": "نتيجتان",
+  "{count} result": "{count} نتيجة",
+  "{count} results": "{count} نتائج",
   "{count} suspended": "{count} معلّق",
   "{count} unread": "{count} غير مقروء"
 }

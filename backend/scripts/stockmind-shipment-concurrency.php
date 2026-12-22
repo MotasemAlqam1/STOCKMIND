@@ -111,7 +111,9 @@ try {
             'confirmation-vs-shelf-deactivation' => $outcomes === [200, 409]
                 && in_array($codes, [['location_has_stock'], ['location_has_draft_shipments']], true)
                 && (bool) DB::table('shelves')->where('id', $shelf)->value('is_active'),
-            'confirmation-vs-part-deactivation' => $outcomes === [200, 409] && $codes === ['part_has_open_purchase_orders']
+            // Confirmation first creates stock; deactivation first sees the unfinished order.
+            'confirmation-vs-part-deactivation' => $outcomes === [200, 409]
+                && in_array($codes, [['part_has_stock'], ['part_has_open_purchase_orders']], true)
                 && (bool) DB::table('parts')->where('id', $part)->value('is_active'),
             'confirmation-vs-manual-receipt' => $outcomes === [200, 201] && $quantity === 11 && $movements->count() === 2
                 && $movements->first()->destination_quantity_before === 0

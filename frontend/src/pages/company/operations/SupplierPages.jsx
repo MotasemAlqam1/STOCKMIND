@@ -20,10 +20,10 @@ const groups = [
 
 export function SupplierList() {
   const { access } = useAuth()
-  return <OperationsList title="Suppliers" description="Manage supplier contacts and supplier-specific purchasing terms." loader={suppliers.list}
+  return <OperationsList className="operation-suppliers-list" title="Suppliers" description="Manage supplier contacts and supplier-specific purchasing terms." loader={suppliers.list}
     actions={canOperate(access, 'company.suppliers.manage') && <AddRecord to={`${base}/new`}>Add supplier</AddRecord>}
     columns={[
-      { label: 'Name', render: row => <RecordLink to={`${base}/${row.id}`} record={row} /> },
+      { label: 'Name', wide: true, render: row => <RecordLink to={`${base}/${row.id}`} record={row} /> },
       { label: 'Code', render: row => <Identifier value={row.code} /> },
       { label: 'Contact person', render: row => <bdi>{row.contact_person ?? '—'}</bdi> },
       { label: 'Phone', render: row => <Identifier value={row.phone} /> }, statusColumn,

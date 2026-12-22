@@ -12,6 +12,11 @@
   overflow-wrap: anywhere;
 }
 .company-management .table-scroll td :is(.row-link, .operation-inline) { white-space: normal; }
+.company-management .operation-suppliers-list .table-scroll .operation-identifier {
+  max-inline-size: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .workspace .company-management .table-scroll th { white-space: nowrap; }
 .company-management .operation-parts-list :is(th, td):nth-child(2) { display: table-cell; }
 .company-management .operation-parts-list .operation-part-sku { display: none; }

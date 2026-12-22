@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Eye, EyeOff, Inbox, LoaderCircle, Package, X } from 'lucide-react'
 import { useLocale } from '../context/contexts'
+import { resultCountLabel } from '../utils/resultCount.mjs'
 
 export function Brand() {
   return <div className="brand"><span className="brand-mark"><Package size={19} aria-hidden="true" /></span><span>STOCKMIND</span></div>
@@ -169,9 +170,9 @@ export function DataTable({ columns, rows, label = 'Results table' }) {
 }
 
 export function Pagination({ page, last, total, onPage, loading }) {
-  const { t, number } = useLocale()
+  const { t, number, language } = useLocale()
   return <div className="pagination">
-    <span>{t('{count} results', { count: number(total) })}</span>
+    <span>{t(resultCountLabel(total, language), { count: number(total) })}</span>
     <nav aria-label={t('Pagination')}>
       <IconButton title={t('Previous page')} disabled={loading || page <= 1} onClick={() => onPage(page - 1)}><ArrowLeft size={16} className="directional" /></IconButton>
       <span>{t('Page {page} of {last}', { page: number(page), last: number(last) })}</span>
