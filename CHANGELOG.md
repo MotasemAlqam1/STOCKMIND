@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased — v1.3.0 candidate
+## Unreleased — v1.5.0 graduation candidate
+
+- Carries forward the approved industrial design and five-role workspaces.
+- Adds progressive part entry, private image retry, record filters, stock previews, assignment recovery, clearer password controls and plan-list feedback.
+- Adds accurate purchase previews, editable document suggestions, progress indicators and clearer inspection, allocation and confirmation views.
+- Leaves existing payment, webhook, subscription, pricing and currency logic intact. The new self-service extension is deferred.
+- [Verification and limitations](docs/graduation-review.md) · [Arabic walkthrough](docs/graduation-ar.md)
+
+## v1.3.0 — Employee Workspaces
 
 - Added React workspaces for Warehouse Manager, Warehouse Employee, and Purchasing Officer with permission-aware navigation and warehouse-scoped actions.
 - Added the workspace-access snapshot and restricted draft shipment worksheet APIs. Purchase-order permissions remain separate from shipment receiving permissions.
