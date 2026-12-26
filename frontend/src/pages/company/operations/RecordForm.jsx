@@ -21,11 +21,11 @@ function FormField({ field, value, change, error, picker }) {
 }
 
 export function RecordForm({ groups, fields: ungrouped, record, save, onSaved, onCancel, dialogTitle, onConflict,
-  submitLabel = 'Save changes', pickers = {}, supplementary, duplicate }) {
+  submitLabel = 'Save changes', pickers = {}, supplementary, duplicate, media, invalidMedia, canRepeat, initial = {}, imagePending }) {
   const { t } = useLocale()
   const fields = ungrouped ?? groups.flatMap(group => group.fields)
   const baseline = fieldValues(fields, record)
-  const [values, setValues] = useState(baseline)
+  const [values, setValues] = useState({ ...baseline, ...initial })
   const [localErrors, setLocalErrors] = useState({})
   const action = useAction()
   const payload = changedValues(fields, values, baseline, !record)
@@ -51,11 +51,18 @@ export function RecordForm({ groups, fields: ungrouped, record, save, onSaved, o
     }
     setLocalErrors(errors)
     if (Object.keys(errors).length) {
-      event.currentTarget.elements.namedItem(Object.keys(errors)[0])?.focus()
+      const invalid = event.currentTarget.elements.namedItem(Object.keys(errors)[0])
+      requestAnimationFrame(() => invalid?.focus())
       return
     }
-    if (!Object.keys(payload).length) return
-    void action.run(() => save(payload), onSaved, onConflict)
+    if (invalidMedia) {
+      event.currentTarget.elements.namedItem('image')?.focus()
+      return
+    }
+    if (!Object.keys(payload).length && !imagePending) return
+    const repeat = event.nativeEvent.submitter?.value === 'repeat'
+    void action.run(() => Object.keys(payload).length ? save(payload) : record,
+      result => onSaved(result, repeat), onConflict)
   }
 
   function renderFields(section) {
@@ -72,15 +79,22 @@ export function RecordForm({ groups, fields: ungrouped, record, save, onSaved, o
   const form = <form className={'stack ' + (dialogTitle ? 'dialog-body' : 'operation-form')} onSubmit={submit} noValidate>
     <fieldset disabled={action.busy} className="stack operation-fieldset">
       {supplementary}
-      {groups ? groups.map(group => <Card title={group.title} key={group.title} className="operation-form-card">
+      {groups ? groups.map(group => group.optional
+        ? <details key={group.title} className="workflow-details"
+          open={group.fields.some(({ name }) => localErrors[name] || action.error?.fields[name] || conflictsByField[action.error?.code] === name) || undefined}>
+          <summary>{t(group.title)}</summary>{renderFields(group.fields)}
+        </details>
+        : <Card title={group.title} key={group.title} className="operation-form-card">
         {renderFields(group.fields)}
       </Card>) : renderFields(fields)}
+      {media}
     </fieldset>
     <ActionError error={action.error} />
     {action.error?.code === 'supplier_part_exists' && duplicate?.(values.part_id)}
     <div className={dialogTitle ? 'dialog-actions' : 'page-actions'}>
       <Button variant="secondary" onClick={onCancel} disabled={action.busy}>{t('Cancel')}</Button>
-      <Submit action={action} disabled={Boolean(record && !Object.keys(payload).length)}>{submitLabel}</Submit>
+      <Submit action={action} disabled={Boolean(record && !Object.keys(payload).length && !imagePending)}>{submitLabel}</Submit>
+      {canRepeat && <Submit variant="secondary" value="repeat" action={action}>Save & add another</Submit>}
     </div>
   </form>
 

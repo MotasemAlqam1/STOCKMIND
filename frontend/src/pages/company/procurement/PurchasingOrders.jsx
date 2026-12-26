@@ -1,3 +1,6 @@
+import { Timeline } from './Timeline'
+import { documentNumber, orderPreview } from '../../../utils/workflow.mjs'
+import { recordFilter } from '../operations/recordFilter'
 import { partName } from '../../../utils/partPresentation.mjs'
 import { useCallback, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
@@ -34,9 +37,9 @@ export function OrderList() {
   return <ListPage toolbarFilter="status" className="procurement-table" title="Purchase orders" emptyTitle="No purchase orders yet" loader={purchaseOrders.list} defaultSort="id" searchMinimum={2}
     actions={canCreate && <LinkButton to={orderBase + '/new'}>{t('New purchase order')}</LinkButton>}
     filters={[{ key: 'search' }, { key: 'status', label: 'Status', options: orderStates },
-      ...(access.role === 'company_admin' ? [{ key: 'warehouse_id', label: 'Warehouse ID', type: 'text' }]
+      ...(access.role === 'company_admin' ? [recordFilter('warehouse_id')]
         : access.warehouses ? [{ key: 'warehouse_id', label: 'Warehouse', options: access.warehouses.map(row => ({ value: row.id, label: row.name })) }] : []),
-      ...(canOperate(access, 'company.suppliers.view') ? [{ key: 'supplier_id', label: 'Supplier ID', type: 'text' }] : []),
+      ...(canOperate(access, 'company.suppliers.view') ? [recordFilter('supplier_id')] : []),
       { key: 'order_number', label: 'Order number', type: 'text', maxLength: 64 }]}
     sorts={[[ 'id', 'ID' ], ['status', 'Status'], ['created_at', 'Created'], ['expected_delivery_date', 'Expected delivery']]}
     columns={[
@@ -69,6 +72,7 @@ function OrderSummary({ order, refresh, feedback }) {
   const [title, text, reasonKey, reasonLabel] = transitions[step] ?? []
   function reload() { setStep(''); refresh() }
   return <>
+    <Timeline order={order} />
     <div className="page-actions">
       {mayEdit && order.status === 'draft' && <LinkButton to={path + '/edit'} variant="secondary">{t('Edit order')}</LinkButton>}
       {purchaseOrderTransitions(access, order, user.id).map(key => <Button key={key} variant={key === 'cancel' || key === 'reject' ? 'secondary' : 'primary'}
@@ -150,7 +154,7 @@ function OrderForm({ order, reload, prefill, notice }) {
   const navigate = useNavigate()
   const action = useAction()
   const [fields, setFields] = useState(() => ({
-    number: order?.order_number ?? '', warehouse: order?.warehouse_id ?? prefill?.proposal.warehouse ?? '',
+    number: order?.order_number ?? documentNumber('PO'), warehouse: order?.warehouse_id ?? prefill?.proposal.warehouse ?? '',
     supplier: order?.supplier_id ?? prefill?.proposal.supplier ?? '',
     warehouseRecord: order?.warehouse ?? prefill?.warehouse, supplierRecord: order?.supplier ?? prefill?.supplier,
     delivery: order?.expected_delivery_date ?? '', notes: order?.notes ?? '',
@@ -167,6 +171,7 @@ function OrderForm({ order, reload, prefill, notice }) {
     })),
   })), [fields.supplier])
   const change = (field, value) => setFields(current => ({ ...current, [field]: value }))
+  const preview = orderPreview(lines, order?.currency)
   const lineChange = (index, update) => setLines(current => current.map((line, at) => at === index ? { ...line, ...update } : line))
   const error = key => errors[key] ?? action.error?.fields[key]
 
@@ -227,11 +232,16 @@ function OrderForm({ order, reload, prefill, notice }) {
               max={maxQuantity} step={1} value={line.quantity} required onChange={e => lineChange(index, { quantity: e.target.value })}
               error={error('items.' + index + '.ordered_quantity')} />
             {line.cost && <div><span className="muted">{t('Unit cost')} </span><Money value={line.cost} currency={line.currency ?? order?.currency} /></div>}
+            <div aria-live="polite"><span className="muted">{t('Line total')} </span>
+              {preview.amounts[index] ? <Money value={preview.amounts[index]} currency={preview.currency} /> : '—'}
+            </div>
             {lines.length > 1 && <div><Button variant="ghost" onClick={() => setLines(current => current.filter((_, at) => at !== index))}>{t('Remove item')}</Button></div>}
           </div>)}
           {error('items') && <p role="alert" className="field-error procurement-section-note">{t('Review the order items.')}</p>}
         </Card>
       </fieldset>
+      <output className="order-preview">{t('Order total')} · {preview.total
+        ? <Money value={preview.total} currency={preview.currency} /> : t('Check quantities and supplier terms.')}</output>
       {order && <p className="muted">{t('Current saved total')} <Money value={order.total} currency={order.currency} /></p>}
       <ReviewError error={action.error} reload={reload} />
       {Object.keys(errors).length > 0 && <p role="alert" className="field-error">{t('Check the highlighted fields.')}</p>}

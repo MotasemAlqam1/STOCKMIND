@@ -23,7 +23,7 @@ class ShipmentResource extends JsonResource
             'status' => $shipment->getRawOriginal('status'),
             'arrived_at' => $shipment->arrived_at?->toISOString(),
         ];
-        if (!$shipment->relationLoaded('shipmentItems')) {
+        if (! $shipment->relationLoaded('shipmentItems')) {
             return $summary;
         }
 
@@ -37,6 +37,7 @@ class ShipmentResource extends JsonResource
             'items' => $shipment->shipmentItems->map(fn ($item) => [
                 'id' => (string) $item->id, 'purchase_order_item_id' => (string) $item->purchase_order_item_id,
                 'part_id' => (string) $item->purchaseOrderItem->part_id,
+                'part' => $item->purchaseOrderItem->part?->only(['name', 'name_ar', 'sku']),
                 'received_quantity' => $item->received_quantity, 'rejected_quantity' => $item->rejected_quantity,
                 'accepted_quantity' => $item->received_quantity - $item->rejected_quantity,
                 'rejection_reason' => $item->rejection_reason,

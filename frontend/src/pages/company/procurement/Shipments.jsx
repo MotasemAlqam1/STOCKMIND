@@ -1,3 +1,7 @@
+import { documentNumber } from '../../../utils/workflow.mjs'
+import { partName } from '../../../utils/partPresentation.mjs'
+import { Timeline } from './Timeline'
+import { recordFilter } from '../operations/recordFilter'
 import { useState } from 'react'
 import { shelfLabel } from '../../../utils/locationPresentation.mjs'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
@@ -21,7 +25,7 @@ export function ShipmentList() {
   return <ListPage toolbarFilter="status" title="Shipments" emptyTitle="No shipments yet" className="procurement-table" loader={incomingShipments.list} defaultSort="id" searchMinimum={2}
     actions={canReceiveShipment(access) && <LinkButton to={shipmentBase + '/new'}>{t('Record arrival')}</LinkButton>}
     filters={[{ key: 'search' }, { key: 'status', label: 'Status', options: shipmentStates },
-      ...(canVisitCompanyArea(access, 'purchase-orders') ? [{ key: 'purchase_order_id', label: 'Purchase order ID', type: 'text' }] : []),
+      ...(canVisitCompanyArea(access, 'purchase-orders') ? [recordFilter('purchase_order_id')] : []),
       { key: 'shipment_number', label: 'Shipment number', type: 'text', maxLength: 64 }]}
     sorts={[[ 'id', 'ID' ], ['status', 'Status'], ['arrived_at', 'Arrived at']]}
     columns={[
@@ -41,7 +45,7 @@ export function Arrival() {
   const validPin = pinned && /^[1-9]\d{0,18}$/.test(pinned) && BigInt(pinned) <= 9223372036854775807n
   const pinnedResource = useResource(options, queryId('purchase_order_id', pinned), Boolean(validPin))
   const [chosen, setChosen] = useState(null)
-  const [shipmentNumber, setNumber] = useState('')
+  const [shipmentNumber, setNumber] = useState(() => documentNumber('SHP'))
   const [notes, setNotes] = useState('')
   const [issues, setIssues] = useState({})
   const action = useAction()
@@ -89,6 +93,11 @@ export function ShipmentDetail({ id }) {
   </div>
 }
 
+function ItemName({ item }) {
+  const { language, t } = useLocale()
+  return <bdi>{partName(item?.part, language) ?? t('Part')} {item?.part?.sku}</bdi>
+}
+
 function ShipmentSummary({ shipment, refresh, feedback }) {
   const { access } = useAuth()
   const canConfirm = canOperate(access, 'company.shipments.confirm')
@@ -102,6 +111,7 @@ function ShipmentSummary({ shipment, refresh, feedback }) {
   const ready = destinationsAllowed && shipment.items.length > 0 && shipment.items.every(item => item.accepted_quantity === item.allocated_quantity)
   function reload() { setStep(''); refresh() }
   return <>
+    <Timeline shipment={shipment} />
     <div className="page-actions">
       {canVisitCompanyArea(access, 'purchase-orders') && <LinkButton variant="secondary" to={orderBase + '/' + shipment.purchase_order_id}>{t('View purchase order')}</LinkButton>}
       {draft && <>
@@ -119,7 +129,7 @@ function ShipmentSummary({ shipment, refresh, feedback }) {
       ['Notes', shipment.notes], ['Confirmed at', date(shipment.confirmed_at, true)],
     ]} /></Card>
     <Card title="Shipment items" className="procurement-table"><DataTable rows={shipment.items} columns={[
-      { label: 'Part ID', render: item => canVisitCompanyArea(access, 'inventory') ? <Link to={'/company/inventory?' + queryId('part_id', item.part_id)}><Reference>#{item.part_id}</Reference></Link> : <Reference>#{item.part_id}</Reference> },
+      { label: 'Part', render: item => canVisitCompanyArea(access, 'inventory') ? <Link to={'/company/inventory?' + queryId('part_id', item.part_id)}><ItemName item={item} /></Link> : <ItemName item={item} /> },
       ...[['Gross received', 'received_quantity'], ['Rejected quantity', 'rejected_quantity'], ['Accepted quantity', 'accepted_quantity'],
         ['Allocated quantity', 'allocated_quantity']].map(([label, key]) => ({ label, render: item => number(item[key]) })),
       { label: 'Rejection reason', wide: true, render: item => item.rejection_reason ?? '—' },
@@ -127,7 +137,7 @@ function ShipmentSummary({ shipment, refresh, feedback }) {
         <Reference>{shelfLabel(row.shelf, number)}</Reference> · {number(row.quantity)}
       </li>)}</ul> : '—' },
     ]} /></Card>
-    {shipment.confirmation && <ConfirmationReceipt receipt={shipment.confirmation} />}
+    {shipment.confirmation && <ConfirmationReceipt items={shipment.items} receipt={shipment.confirmation} />}
     {draft && canConfirm && ready && step === 'confirm' && <ConfirmationDialog shipment={shipment} close={() => setStep('')} reload={reload}
       success={result => { feedback(result.meta.replayed ? 'Original shipment confirmation recovered.' : 'Shipment confirmed.'); reload() }} />}
     {draft && receive && step === 'notes' && <MutationDialog title="Save arrival notes" field={{ label: 'Notes', name: 'notes' }} initial={shipment.notes ?? ''}
@@ -139,13 +149,15 @@ function ShipmentSummary({ shipment, refresh, feedback }) {
   </>
 }
 
-function ConfirmationReceipt({ receipt }) {
+function ConfirmationReceipt({ receipt, items }) {
+  const destinations = new Map(items.flatMap(item => item.allocations.map(row => [row.id, { item, shelf: row.shelf }])))
   const { access } = useAuth()
   const { number, t } = useLocale()
   return <Card title="Confirmation receipt" className="procurement-table">
     {receipt.movements.length ? <DataTable rows={receipt.movements} columns={[
       { label: 'Movement ID', render: row => canVisitCompanyArea(access, 'inventory') ? <Link to={'/company/inventory/movements/' + row.id}><Reference>#{row.id}</Reference></Link> : <Reference>#{row.id}</Reference> },
-      { label: 'Shelf ID', render: row => <Reference>#{row.to_shelf_id}</Reference> },
+      { label: 'Part', render: row => <ItemName item={destinations.get(row.shipment_allocation_id)?.item} /> },
+      { label: 'Shelf', render: row => <Reference>{shelfLabel(destinations.get(row.shipment_allocation_id)?.shelf, number)}</Reference> },
       { label: 'Quantity', align: 'end', render: row => number(row.quantity) },
       { label: 'Destination before', align: 'end', render: row => number(row.destination_quantity_before) },
       { label: 'Destination after', align: 'end', render: row => number(row.destination_quantity_after) },
@@ -179,7 +191,7 @@ function ConfirmationDialog({ shipment, close, reload, success }) {
         ['Allocations', number(howMany)],
       ]} />
       {howMany ? <ul>{shipment.items.flatMap(item => item.allocations.map(row => <li key={row.id}>
-        <Reference>#{item.part_id} · {shelfLabel(row.shelf, number)}</Reference> · {number(row.quantity)}
+        <ItemName item={item} /> · <Reference> {shelfLabel(row.shelf, number)}</Reference> · {number(row.quantity)}
       </li>))}</ul> : null}
       <p className="muted">{t('Confirming posts the accepted units and locks the worksheet.')}</p>
       {retry && <p role="status" className="notice">{t('Retry uses the same reviewed revision. Check shipment status if the result is unclear.')}</p>}

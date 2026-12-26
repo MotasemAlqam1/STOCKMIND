@@ -4,7 +4,7 @@ import { Button, Field, InputField, Pagination, ResourceState } from '../../../c
 import { useLocale } from '../../../context/contexts'
 import { useResource } from '../../../hooks/useResource'
 
-export function RecordPicker({ label, name, loader, get, value, current, getLabel, onChange, error, activeOnly = true, clearable = false, searchable = true }) {
+export function RecordPicker({ label, name, loader, get, value, current, getLabel, disabledOption, onChange, error, activeOnly = true, clearable = false, searchable = true }) {
   const { t, language } = useLocale()
   const resultsId = useId()
   const trigger = useRef(null)
@@ -53,7 +53,7 @@ export function RecordPicker({ label, name, loader, get, value, current, getLabe
       </div>}
       <ResourceState resource={resource} compact>{data => <>
         {data.data.length ? <ul className="operation-choices">{data.data.map(row => <li key={row.id}>
-          <Button variant="ghost" aria-pressed={String(value) === String(row.id)} onClick={() => {
+          <Button variant="ghost" disabled={disabledOption?.(row)} aria-pressed={String(value) === String(row.id)} onClick={() => {
             setChosen(row); onChange(String(row.id), row); close()
           }}><bdi>{labelFor(row)}</bdi>{row.sku && <small><bdi dir="ltr">{row.sku}</bdi></small>}</Button>
         </li>)}</ul> : <p className="muted">{t('No records found')}</p>}

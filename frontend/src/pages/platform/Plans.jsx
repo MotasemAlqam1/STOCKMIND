@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useLocale } from '../../context/contexts'
 import { useAction } from '../../hooks/useAction'
 import { useResource } from '../../hooks/useResource'
@@ -13,6 +13,7 @@ import { ListPage } from '../../components/ListPage'
 const limits = [['warehouse_limit', 'Warehouse limit'], ['employee_limit', 'Employee limit'], ['part_limit', 'Part limit']]
 
 export function PlansList() {
+  const { state } = useLocation()
   const { t, currency, number } = useLocale()
   const columns = [
     { label: 'Plan', wide: true, render: row => <div className="cell-stack"><Link className="row-link" to={'/platform/plans/' + row.id + '/edit'}><bdi>{row.name}</bdi></Link>{row.description && <small>{row.description}</small>}</div> },
@@ -23,7 +24,7 @@ export function PlansList() {
     { label: 'AI chatbot', render: row => t(row.has_ai_chatbot ? 'Yes' : 'No') },
     { label: 'Status', render: row => <Badge value={row.is_active ? 'active' : 'inactive'} /> },
   ]
-  return <ListPage title="Plans" toolbarFilter="is_active" description="Manage pricing, limits, and availability for new subscriptions."
+  return <ListPage title="Plans" feedback={state?.saved && <Feedback message="Plan saved." />} toolbarFilter="is_active" description="Manage pricing, limits, and availability for new subscriptions."
     actions={<LinkButton to="/platform/plans/new"><Plus size={18} />{t('New plan')}</LinkButton>}
     loader={plans.list} columns={columns}
     filters={[{ key: 'search' }, { key: 'currency', label: 'Currency', options: currencies }, { key: 'is_active', label: 'Status', options: flags }]}
@@ -92,6 +93,8 @@ export function PlanEditor() {
   const [success, setSuccess] = useState('')
   const resource = useResource(plans.get, id, Boolean(id))
 
+  const saved = () => navigate('/platform/plans', { replace: true, state: { saved: true } })
+
   function open(plan) {
     const active = !plan.is_active
     setDialog({
@@ -107,10 +110,10 @@ export function PlanEditor() {
     {id ? <ResourceState resource={resource}>{({ data: plan }) => <>
       <PageHeader title={<bdi>{plan.name}</bdi>} back="/platform/plans" actions={<><Badge value={plan.is_active ? 'active' : 'inactive'} />
         <Button variant={plan.is_active ? 'danger' : 'primary'} onClick={() => open(plan)}>{t(plan.is_active ? 'Deactivate' : 'Activate')}</Button></>} />
-      <PlanForm plan={plan} afterSave={() => { setSuccess('Plan saved.'); resource.refresh() }} />
+      <PlanForm plan={plan} afterSave={saved} />
     </>}</ResourceState> : <>
       <PageHeader title="New plan" back="/platform/plans" />
-      <PlanForm afterSave={plan => navigate('/platform/plans/' + plan.id + '/edit', { replace: true })} />
+      <PlanForm afterSave={saved} />
     </>}
     {dialog && <ConfirmAction config={dialog} onClose={() => setDialog(null)} onConflict={resource.refresh}
       onSuccess={() => { resource.refresh(); setSuccess('Plan status updated.') }} />}

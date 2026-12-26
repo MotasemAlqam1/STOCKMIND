@@ -47,3 +47,6 @@
   .auth-layout:not(.account-status-layout) .auth-form { padding: var(--space-4); }
   .auth-layout .registration fieldset { padding-inline: var(--space-3); }
 }
+
+.password-actions { margin-block-start: 16px; }
+.password-input .managed-password::-ms-reveal { display: none; }
