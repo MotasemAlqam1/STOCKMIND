@@ -6,11 +6,12 @@ import { PlatformLayout } from './layouts/PlatformLayout'
 import { AccountStatusPage, GuestRoute, LoginPage, NotFoundPage, PlatformRoute, RegistrationPage } from './pages/auth/AuthPages'
 import { Loading } from './components/ui'
 import { RouteLoadBoundary } from './components/RouteLoadBoundary'
-import { PlanEditor, PlansList } from './pages/platform/Plans'
-import NotificationsPage from './pages/platform/Notifications'
 import { CompanyRoute } from './pages/auth/CompanyAccess'
 import { ChangePasswordPage } from './pages/auth/ChangePassword'
 
+const PlansList = lazy(() => import('./pages/platform/Plans').then(module => ({ default: module.PlansList })))
+const PlanEditor = lazy(() => import('./pages/platform/Plans').then(module => ({ default: module.PlanEditor })))
+const NotificationsPage = lazy(() => import('./pages/platform/Notifications'))
 const Dashboard = lazy(() => import('./pages/platform/Dashboard'))
 const CompaniesList = lazy(() => import('./pages/platform/Directory').then(module => ({ default: module.CompaniesList })))
 const CompanyDetails = lazy(() => import('./pages/platform/Directory').then(module => ({ default: module.CompanyDetails })))
@@ -52,16 +53,16 @@ export default function App() {
           <Route path="companies/:id" element={<RecordPage page={CompanyDetails} />} />
           <Route path="users" element={<UsersList />} />
           <Route path="users/:id" element={<RecordPage page={UserDetails} />} />
-          <Route path="plans" element={<PlansList />} />
-          <Route path="plans/new" element={<PlanEditor />} />
-          <Route path="plans/:id/edit" element={<RecordPage page={PlanEditor} />} />
+          <Route path="plans" element={<RouteLoadBoundary><PlansList /></RouteLoadBoundary>} />
+          <Route path="plans/new" element={<RouteLoadBoundary><PlanEditor /></RouteLoadBoundary>} />
+          <Route path="plans/:id/edit" element={<RouteLoadBoundary><RecordPage page={PlanEditor} /></RouteLoadBoundary>} />
           <Route path="subscriptions" element={<SubscriptionsList />} />
           <Route path="subscriptions/new" element={<SubscriptionEditor />} />
           <Route path="subscriptions/:id" element={<RecordPage page={SubscriptionDetails} />} />
           <Route path="subscriptions/:id/renew" element={<RecordPage page={SubscriptionEditor} />} />
           <Route path="payments" element={<Suspense fallback={<Loading />}><PaymentsList /></Suspense>} />
           <Route path="payments/:id" element={<Suspense fallback={<Loading />}><RecordPage page={PaymentDetails} /></Suspense>} />
-          <Route path="notifications" element={<NotificationsPage />} />
+          <Route path="notifications" element={<RouteLoadBoundary><NotificationsPage /></RouteLoadBoundary>} />
           <Route path="profile" element={<Suspense fallback={<Loading />}><ProfilePage /></Suspense>} />
         </Route>
       </Route>

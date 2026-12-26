@@ -1,18 +1,18 @@
-import { ArrowRight, ArrowUp, BarChart3, Boxes, Building2, Check, ClipboardList, Languages, LayoutDashboard, Menu, Minus, Package, Plus, ShieldCheck, Sparkles, Truck, Warehouse } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowRight, ArrowUp, BarChart3, Boxes, Building2, Check, ClipboardList, Languages, Menu, Minus, Package, Plus, ShieldCheck, Sparkles, Truck, Warehouse } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Brand, LinkButton } from '../../components/ui'
 import { PreferencesControls } from '../../components/PreferencesControls'
 import { useAuth, useLocale, useTheme } from '../../context/contexts'
 import { SessionDestination } from '../auth/CompanyAccess'
 import { landingCopy } from './copy'
+import ReceiptDemo from './ReceiptDemo'
 import './landing.css'
 
 const sections = ['home', 'features', 'how-it-works', 'pricing']
 const sectionTargets = [...sections, 'faq']
 const featureIcons = [Warehouse, Boxes, ClipboardList, Truck, BarChart3, ClipboardList, Sparkles, ShieldCheck]
 const moduleIcons = [Boxes, Truck, BarChart3, Sparkles]
-const problemIcons = [Package, Boxes, ClipboardList, Truck, Warehouse, LayoutDashboard]
 const stepIcons = [Building2, ShieldCheck, Check, Warehouse, BarChart3]
 // Static public reference from backend/database/seeders/PlanSeeder.php.
 const plans = [
@@ -192,7 +192,7 @@ function DashboardPreview({ caption, alt }) {
   const { theme } = useTheme()
   return <figure className="landing-preview">
     <div className="landing-preview-frame">
-      <img src={`${import.meta.env.BASE_URL}demo/company-${language}-${theme}.jpg`} alt={alt} width="1280" height="760" fetchPriority="high" />
+      <img src={`${import.meta.env.BASE_URL}demo/company-${language}-${theme}.jpg`} alt={alt} width="1280" height="760" loading="lazy" decoding="async" />
     </div>
     <figcaption><span aria-hidden="true" />{caption}</figcaption>
   </figure>
@@ -213,44 +213,24 @@ function AssistantPreview({ labels }) {
   </div>
 }
 
-function FeatureVisual({ index, labels }) {
+function StockFlow({ labels }) {
   const { number } = useLocale()
-  switch (index) {
-    case 0:
-      return <div className="landing-location-tree">{labels.locationLabels.map((label, item) => {
-        const Icon = [Warehouse, LayoutDashboard, Boxes][item]
-        return <div key={label} style={{ '--tree-indent': item * 16 + 'px' }}><Icon size={18} /><span>{label}</span><Check size={15} /></div>
-      })}</div>
-    case 1:
-      return <div className="landing-stock-flow">{labels.movements.map((label, item) => <div key={label}><span>{label}</span><bdi className={item === 2 ? 'landing-movement-out' : ''}>{['+','↔','−'][item]} {number([24, 12, 8][item])}</bdi></div>)}</div>
-    case 2:
-      return <LabeledRows items={labels.purchaseLabels} icons={[Building2, ClipboardList, Check]} />
-    case 3:
-      return <LabeledRows items={labels.inspection} icons={[Package, Check, Warehouse]} />
-    case 4:
-      return <DemandChart labels={labels} forecast />
-    case 5:
-      return <LabeledRows items={labels.suppliers} icons={[Building2, Truck, Boxes]} />
-    case 6:
-      return <AssistantPreview labels={labels} />
-    case 7:
-      return <LabeledRows items={labels.roles} icons={[ShieldCheck, Warehouse, ClipboardList]} />
-  }
+  return <div className="landing-stock-flow">{labels.movements.map((label, item) => <div key={label}><span>{label}</span><bdi className={item === 2 ? 'landing-movement-out' : ''}>{['+','↔','−'][item]} {number([24, 12, 8][item])}</bdi></div>)}</div>
 }
 
 function Features({ copy }) {
-  return <section className="landing-section landing-container" id="features" tabIndex={-1}>
+  return <section className="landing-section landing-container">
     <SectionLead title={copy.featuresTitle} intro={copy.featuresIntro} />
-    <div className="landing-bento">
-      {copy.features.map(([title, detail], index) => {
+    <div className="parts-directory">
+      <div>{copy.features.map(([title, detail], index) => {
         const Icon = featureIcons[index]
-        return <article className={'landing-feature-card landing-feature-' + index} key={index}>
-          <div className="landing-feature-copy"><span className="landing-feature-icon"><Icon size={21} aria-hidden="true" /></span><h3>{title}</h3><p>{detail}</p></div>
-          <div className="landing-feature-visual" aria-hidden="true"><FeatureVisual index={index} labels={copy.preview} /></div>
-        </article>
-      })}
+        return <details key={title}>
+          <summary><Icon size={19} aria-hidden="true" />{title}<Plus size={17} aria-hidden="true" /></summary>
+          <p>{detail}</p>
+        </details>
+      })}</div>
+      <DashboardPreview caption={copy.dashboardCaption} alt={copy.dashboardAlt} />
     </div>
-    <p className="landing-example-note">{copy.preview.caption}</p>
   </section>
 }
 
@@ -258,7 +238,7 @@ function ModulePreview({ index, labels }) {
   const Icon = moduleIcons[index]
   return <div className="landing-module-window" aria-hidden="true">
     <div className="landing-module-top"><span><Icon size={18} />{[labels.title, labels.order, labels.forecast, labels.assistant][index]}</span><small>{labels.sample}</small></div>
-    {index === 0 && <div className="landing-module-content"><StockTable labels={labels} /><FeatureVisual index={1} labels={labels} /></div>}
+    {index === 0 && <div className="landing-module-content"><StockTable labels={labels} /><StockFlow labels={labels} /></div>}
     {index === 1 && <div className="landing-module-content landing-module-purchase">
       <div><ClipboardList size={25} /><strong>{labels.order}</strong><span className="landing-status landing-status-good">{labels.orderStatus}</span></div>
       <ArrowRight className="directional landing-module-arrow" size={22} />
@@ -273,7 +253,7 @@ function ModulePreview({ index, labels }) {
 function Showcase({ copy }) {
   const [active, setActive] = useState(0)
   const [, title, detail] = copy.showcase[active]
-  return <section className="landing-section landing-showcase">
+  return <section className="landing-section landing-showcase" id="features" tabIndex={-1}>
     <div className="landing-container">
       <SectionLead title={copy.showcaseTitle} intro={copy.showcaseIntro} />
       <div className="landing-showcase-grid">
@@ -318,53 +298,26 @@ function Pricing({ copy }) {
 
 function GuestLanding({ copy }) {
   const { number } = useLocale()
-  const landingRef = useRef(null)
-  useEffect(() => {
-    if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('landing-revealed')
-          observer.unobserve(entry.target)
-        }
-      }
-    }, { threshold: 0.1 })
-    landingRef.current.querySelectorAll('.landing-section-lead, .landing-feature-card, .landing-plan').forEach(element => observer.observe(element))
-    return () => observer.disconnect()
-  }, [])
-  return <div className="landing" id="home" tabIndex={-1} ref={landingRef} onClick={navigateLandingSection}>
+  return <div className="landing" id="home" tabIndex={-1} onClick={navigateLandingSection}>
     <a className="skip-link" href="#landing-content">{copy.skip}</a>
     <Header copy={copy} />
     <main id="landing-content" tabIndex={-1}>
       <section className="landing-hero">
         <div className="landing-container landing-hero-inner">
           <div className="landing-hero-copy">
+            <p className="parts-kicker">{copy.audience}</p>
             <h1>{copy.headline[0]} <span>{copy.headline[1]}</span></h1>
             <p className="landing-intro">{copy.intro}</p>
             <div className="landing-cta">
               <LinkButton to="/register-company">{copy.cta}<ArrowRight className="directional" size={18} aria-hidden="true" /></LinkButton>
               <a href="#features" className="button button-secondary">{copy.explore}</a>
             </div>
-            <p className="landing-audience"><ShieldCheck size={18} aria-hidden="true" />{copy.audience}</p>
           </div>
-          <DashboardPreview caption={copy.dashboardCaption} alt={copy.dashboardAlt} />
-        </div>
-        <div className="landing-container landing-pillars">{copy.pillars.map((pillar, index) => {
-          const Icon = [Warehouse, Boxes, BarChart3][index]
-          return <div key={pillar}><Icon size={23} aria-hidden="true" /><span>{pillar}</span></div>
-        })}</div>
-      </section>
-      <section className="landing-section landing-problem-band">
-        <div className="landing-container landing-problem-layout">
-          <SectionLead title={copy.problemsTitle} intro={copy.problemsIntro} />
-          <div className="landing-problems">{copy.problems.map(([title, detail], index) => {
-            const Icon = problemIcons[index]
-            return <article key={title}><Icon size={21} aria-hidden="true" /><div><h3>{title}</h3><p>{detail}</p></div></article>
-          })}</div>
+          <ReceiptDemo />
         </div>
       </section>
-      <Features copy={copy} />
       <Showcase copy={copy} />
+      <Features copy={copy} />
       <section className="landing-section landing-workflow" id="how-it-works" tabIndex={-1}>
         <div className="landing-container">
           <SectionLead title={copy.stepsTitle} intro={copy.stepsIntro} />

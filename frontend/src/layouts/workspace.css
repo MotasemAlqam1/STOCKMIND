@@ -180,3 +180,31 @@
   .platform-admin-shell .topbar { padding-inline: var(--space-2); }
   .platform-admin-shell .topbar-actions { gap: var(--space-1); }
 }
+
+/* Consistent active edge in both reading directions */
+.platform-shell:not(.rail) .sidebar .side-nav a { border-inline-start: 3px solid transparent; border-radius: 4px; }
+.platform-shell:not(.rail) .sidebar .side-nav a.active { border-inline-start-color: var(--signal); box-shadow: none; }
+.platform-shell .page-heading h1 { font-size: var(--type-page); line-height: var(--leading-title); }
+.platform-shell .page-heading p { max-inline-size: 66ch; line-height: var(--leading-copy); }
+.platform-shell :is(td, .metric-card strong, .pagination) { font-variant-numeric: tabular-nums; }
+.platform-shell .metric-card { border-radius: var(--radius); box-shadow: none; }
+.platform-shell .metric-card .stat-label { color: var(--body); font-size: var(--type-label); }
+.platform-shell .table-scroll:focus-visible { outline-offset: -3px; }
+.platform-shell tbody tr:focus-within { background: var(--table-highlight); }
+.platform-shell .side-nav-group { font-size: var(--type-caption); }
+html[lang="ar"] .platform-shell :is(h1, h2, h3, .side-nav a, label) { letter-spacing: normal; line-height: 1.5; }
+@media (max-width: 760px) {
+  .platform-shell .side-nav a, .mobile-nav .side-nav a { min-height: 44px; }
+}
+
+/* Employee dashboards have up to three metrics, depending on access. */
+.company-dashboard .employee-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+@media (max-width: 540px) {
+  .company-dashboard .employee-metrics { grid-template-columns: 1fr; gap: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .workspace .company-dashboard .employee-metrics .metric-card {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+    min-block-size: 0; padding: 12px; border: 0; border-radius: 0;
+  }
+  .workspace .company-dashboard .employee-metrics .metric-card + .metric-card { border-block-start: 1px solid var(--border); }
+  .workspace .company-dashboard .employee-metrics .metric-card > strong { font-size: 1.28rem; overflow-wrap: anywhere; }
+}
