@@ -126,7 +126,7 @@ class ShipmentReadService
         $shipment->load([
             'purchaseOrder.warehouse',
             'shipmentItems' => fn ($items) => $items->forTenant()->orderBy('id'),
-            'shipmentItems.purchaseOrderItem',
+            'shipmentItems.purchaseOrderItem.part' => fn ($parts) => $parts->forTenant()->select(['id', 'name', 'name_ar', 'sku']),
             'shipmentItems.shipmentAllocations' => fn ($allocations) => $allocations->forTenant()->orderBy('id'),
             'shipmentItems.shipmentAllocations.shelf.warehouseFloor.warehouse',
             ...($shipment->getRawOriginal('status') === ShipmentStatus::Confirmed->value

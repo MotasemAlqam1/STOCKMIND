@@ -3,7 +3,8 @@ import { shelfLabel } from '../../../utils/locationPresentation.mjs'
 import { Link, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
 import { ListPage } from '../../../components/ListPage'
 import { Card, Details, LinkButton, PageHeader, ResourceState } from '../../../components/ui'
-import { canAccessWarehouse, canOpenStockForm } from '../../../context/workspaceAccess.mjs'
+import { recordFilter } from '../operations/recordFilter'
+import { canOperate, canAccessWarehouse, canOpenStockForm } from '../../../context/workspaceAccess.mjs'
 import { CompanyAccessDenied } from '../../auth/CompanyAccess'
 import { useAuth, useLocale } from '../../../context/contexts'
 import { useResource } from '../../../hooks/useResource'
@@ -13,8 +14,17 @@ import { base, movementTypes, operations, reasons } from './stockOptions'
 import { StockForm } from './StockForm'
 import { stockStorageKey } from './pendingStock'
 
-const scope = [{ key: 'warehouse_id', label: 'Warehouse ID', type: 'text' },
-  { key: 'shelf_id', label: 'Shelf ID', type: 'text' }, { key: 'part_id', label: 'Part ID', type: 'text' }]
+function MovementAmount({ row }) {
+  const { number, t } = useLocale()
+  const transfer = row.movement_type === 'transfer'
+  const out = ['issue', 'adjustment_out'].includes(row.movement_type)
+  return <bdi dir="ltr" className={'movement-amount ' + (transfer ? 'neutral' : out ? 'deduct' : 'receive')}
+    title={transfer ? t('Total stock stays the same.') : undefined}>
+    {transfer ? '⇄' : out ? '−' : '+'} {number(row.quantity)}
+  </bdi>
+}
+
+const scope = ['warehouse_id', 'shelf_id', 'part_id'].map(recordFilter)
 const filters = [...scope, { key: 'include_zero', label: 'Zero balances', options: [{ value: '1', label: 'Include zero balances' }] }]
 const historyFilters = [...scope, { key: 'movement_type', label: 'Movement type', options: Object.entries(movementTypes).map(([value, label]) => ({ value, label })) },
   { key: 'since', label: 'From (UTC)', type: 'datetime-local' },
@@ -45,10 +55,10 @@ function InventorySummary() {
 
 function useScopedFilters(filters) {
   const { access } = useAuth()
-  if (access.role === 'company_admin') return filters
-  return filters.map(filter => filter.key === 'warehouse_id'
-    ? { key: 'warehouse_id', label: 'Warehouse', options: (access.warehouses ?? []).map(row => ({ value: row.id, label: row.name })) }
-    : filter)
+  return filters.filter(({ key }) => {
+    if (key === 'warehouse_id' || key === 'shelf_id') return canOperate(access, 'company.warehouses.view')
+    return key !== 'part_id' || canOperate(access, 'company.parts.view')
+  })
 }
 
 function Balances() {
@@ -85,8 +95,8 @@ function BalanceDetails() {
 
 function History() {
   const scopedFilters = useScopedFilters(historyFilters)
-  const { t, number, date } = useLocale()
-  return <ListPage title="Movement history" toolbarFilter="movement_type" dateMode="timestamp" emptyTitle="No stock movements yet" loader={inventory.movements} filters={scopedFilters}
+  const { t, date } = useLocale()
+  return <ListPage className="movement-list" title="Movement history" toolbarFilter="movement_type" dateMode="timestamp" emptyTitle="No stock movements yet" loader={inventory.movements} filters={scopedFilters}
     defaultSort="occurred_at" sorts={[[ 'occurred_at', 'Occurred at'], ['id', 'ID']]}
     actions={<LinkButton variant="secondary" to={base}>{t('Inventory')}</LinkButton>}
     columns={[
@@ -94,7 +104,8 @@ function History() {
       { label: 'Part', wide: true, render: row => <PartLabel part={row.part} /> },
       { label: 'Source shelf', wide: true, render: row => <ShelfLabel shelf={row.from_shelf} /> },
       { label: 'Destination shelf', wide: true, render: row => <ShelfLabel shelf={row.to_shelf} /> },
-      { label: 'Quantity', align: 'end', render: row => number(row.quantity) },
+      { label: 'Quantity', align: 'end', render: row => <MovementAmount row={row} /> },
+      { label: 'Actor ID', render: row => <Identifier value={'#' + row.performed_by} /> },
       { label: 'Occurred at', render: row => date(row.occurred_at, true) },
     ]} />
 }

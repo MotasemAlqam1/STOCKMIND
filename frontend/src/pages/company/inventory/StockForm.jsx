@@ -41,16 +41,23 @@ function Preview({ part, source, destination, quantity }) {
   const from = useResource(inventory.summary, stockQuery(part, source), Boolean(part && source))
   const to = useResource(inventory.summary, stockQuery(part, destination), Boolean(part && destination))
   if (!part || (!source && !destination)) return null
+  if (source && source === destination) return <p role="alert" className="notice notice-error">{t('Choose different shelves.')}</p>
+  const shortage = source && from.data && BigInt(quantity) > BigInt(from.data.units_on_hand)
   return <Card title="Stock preview" className="operation-form-card">
-    <div className="company-card-body stack compact-gap">
+    <div className="company-card-body stack compact-gap" aria-live="polite">
       {!!source && <ResourceState resource={from} compact>{data => <Details items={[
         ['Available at source', number(BigInt(data.units_on_hand))],
-        ...(quantity ? [['Projected source', number(BigInt(data.units_on_hand) - BigInt(quantity))]] : []),
+        ['Deduct', quantity ? number(quantity) : '—'],
+        ...(quantity ? [['Projected source', BigInt(quantity) > BigInt(data.units_on_hand)
+          ? <span role="alert" className="field-error">{t('Insufficient stock')}</span>
+          : number(BigInt(data.units_on_hand) - BigInt(quantity))]] : []),
       ]} />}</ResourceState>}
       {!!destination && <ResourceState resource={to} compact>{data => <Details items={[
         ['Destination on hand', number(BigInt(data.units_on_hand))],
-        ...(quantity ? [['Projected destination', number(BigInt(data.units_on_hand) + BigInt(quantity))]] : []),
+        ['Add units', quantity ? number(quantity) : '—'],
+        ...(quantity && !shortage ? [['Projected destination', number(BigInt(data.units_on_hand) + BigInt(quantity))]] : []),
       ]} />}</ResourceState>}
+      {source && destination && !shortage && <strong>{t('Total stock stays the same.')}</strong>}
       <p className="muted">{t('The server checks stock again when you submit.')}</p>
     </div>
   </Card>
@@ -162,25 +169,36 @@ export function StockForm({ operation, storageKey }) {
 
   return <div className="stack page-stack">
     <PageHeader title={operations[operation]} back={base} />
-    <form className="stack operation-form" onSubmit={submit} noValidate>
+    <form className="stack operation-form stock-form" onSubmit={submit} noValidate>
       {!pending?.restored && <fieldset className="stack operation-fieldset" disabled={action.busy || Boolean(pending)}>
-        <Card title="Stock command" className="operation-form-card"><div className="form-grid">
+        <Card title="Stock details" className="operation-form-card"><div className="form-grid">
           <RecordPicker label="Part" loader={parts.list} value={part} error={fieldError('part_id')} onChange={(value, row) => {
             setPart(value); setSelectedPart(row)
           }} />
           <InputField label="Quantity" name="quantity" type="number" min="1" max={MAX_QUANTITY} step="1" required dir="ltr"
-            value={quantity} error={fieldError('quantity')} onChange={event => setQuantity(event.target.value)} />
+            value={quantity} error={quantity && !count ? ['Enter a positive whole quantity.'] : fieldError('quantity')} onChange={event => setQuantity(event.target.value)} />
           {operation === 'issue' && <SelectField label="Issue reason" name="issue_reason" value={reason} required
             error={fieldError('issue_reason')} onChange={event => setReason(event.target.value)}>
             <option value="">{t('Choose an issue reason.')}</option>
             {Object.entries(reasons).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
           </SelectField>}
-          {operation === 'adjustment' && <SelectField label="Adjustment direction" name="direction" value={direction}
-            error={fieldError('direction')} onChange={event => setDirection(event.target.value)}>
-            <option value="in">{t('Adjustment in')}</option><option value="out">{t('Adjustment out')}</option>
-          </SelectField>}
-          <div className="operation-field-wide"><TextareaField label="Notes" name="notes" required={requiresNotes} maxLength={2000} rows={3}
-            value={notes} error={fieldError('notes')} onChange={event => setNotes(event.target.value)} /></div>
+          {operation === 'adjustment' && <fieldset className="direction-choice">
+            <legend>{t('Adjustment direction')}</legend>
+            {['in', 'out'].map(value => <label key={value}>
+              <input name="direction" type="radio" checked={direction === value} onChange={() => setDirection(value)} />
+              <span aria-hidden="true">{value === 'in' ? '＋' : '−'}</span>
+              {t(value === 'in' ? 'Increase stock · Adjustment in' : 'Decrease stock · Adjustment out')}
+            </label>)}
+            {fieldError('direction') && <small role="alert">{t(fieldError('direction')[0])}</small>}
+          </fieldset>}
+          <div className="operation-field-wide">
+            {requiresNotes || fieldError('notes')
+              ? <TextareaField label="Notes" name="notes" required={requiresNotes} maxLength={2000} rows={2}
+                value={notes} error={fieldError('notes')} onChange={event => setNotes(event.target.value)} />
+              : <details className="workflow-details"><summary>{t('Optional notes')}{notes.trim() && ' •'}</summary>
+                <TextareaField label="Notes" name="notes" maxLength={2000} rows={2}
+                  value={notes} onChange={event => setNotes(event.target.value)} /></details>}
+          </div>
         </div></Card>
         <LocationPicker title={transfer || deducts ? 'Source location' : 'Destination location'} value={source} change={setSource}
           error={fieldError(transfer ? 'from_shelf_id' : 'shelf_id')} />

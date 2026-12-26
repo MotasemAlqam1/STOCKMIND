@@ -48,7 +48,7 @@ export function ChangePasswordPage() {
       <ActionError error={action.error} />
       <Submit action={action}>Change password</Submit>
     </form>
-    <div className="page-actions">
+    <div className="page-actions password-actions">
       <LinkButton to={!required && auth.user.role === 'company_admin' ? '/company/profile' : '/account-status'} variant="secondary">
         {t(!required && auth.user.role === 'company_admin' ? 'Profile' : 'Account status')}
       </LinkButton>

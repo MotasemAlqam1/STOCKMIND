@@ -93,7 +93,7 @@ export function PasswordField({ label = 'Password', error, hint, ...props }) {
   const [visible, setVisible] = useState(false)
   const { t } = useLocale()
   return <Field label={label} error={error} hint={hint}>{field => <div className="password-input">
-    <input {...field} {...props} dir="ltr" type={visible ? 'text' : 'password'} />
+    <input {...field} {...props} className="managed-password" dir="ltr" type={visible ? 'text' : 'password'} />
     <IconButton title={t(visible ? 'Hide password' : 'Show password')} aria-pressed={visible} onClick={() => setVisible(value => !value)}>
       {visible ? <EyeOff size={18} /> : <Eye size={18} />}
     </IconButton>
@@ -106,7 +106,7 @@ export function ActionError({ error }) {
   return <div className="notice notice-error" role="alert"><AlertCircle size={18} aria-hidden="true" /><span>{t(error.message)}</span></div>
 }
 
-export function Submit({ action, children, disabled, variant }) {
+export function Submit({ action, children, disabled, variant, value }) {
   const { t } = useLocale()
   const [cleared, setCleared] = useState(null)
   const retryAt = action.error?.retryAt
@@ -117,7 +117,7 @@ export function Submit({ action, children, disabled, variant }) {
     return () => clearTimeout(timer)
   }, [retryAt])
 
-  return <Button type="submit" variant={variant} busy={action.busy} disabled={disabled || Boolean(retryAt && cleared !== retryAt)}>{t(children)}</Button>
+  return <Button type="submit" value={value} variant={variant} busy={action.busy} disabled={disabled || Boolean(retryAt && cleared !== retryAt)}>{t(children)}</Button>
 }
 
 export function Loading({ compact = false }) {

@@ -16,20 +16,18 @@ import { PartSupplierLookup } from './SupplierTerms'
 import { PartImageEditor, PartPhoto } from './PartImage'
 
 const base = '/company/parts'
+const primary = ['name', 'category_id', 'oem_number']
 const groups = [
-  { title: 'Basic information', fields: partFields.slice(0, 3) },
-  { title: 'Identification', fields: partFields.slice(3, 6) },
-  { title: 'Vehicle compatibility', fields: partFields.slice(6, 10) },
-  { title: 'Additional details', fields: partFields.slice(10) },
+  { title: 'Basic information', fields: primary.map(name => partFields.find(field => field.name === name)) },
+  { title: 'Additional details', optional: true, fields: partFields.filter(field => !primary.includes(field.name)) },
 ]
 const categoryPicker = { loader: categories.list, get: categories.get }
 const identifiers = [['sku', 'SKU'], ['barcode', 'Barcode'], ['oem_number', 'OEM number']]
   .map(([key, label]) => ({ key, label, type: 'text', maxLength: 100 }))
-const categoryIdFilter = { key: 'category_id', label: 'Category ID' }
 const categoryNameFilter = { key: 'category_id', render: (value, change) => <RecordPicker name="category_id" label="Category" {...categoryPicker}
   value={value} onChange={change} clearable activeOnly={false} /> }
 const adminFilters = [...standardFilters, categoryNameFilter, ...identifiers]
-const idFilters = [...standardFilters, categoryIdFilter, ...identifiers]
+const idFilters = [...standardFilters, ...identifiers]
 const sorts = [['name', 'Name'], ['sku', 'SKU'], ['manufacturer', 'Manufacturer'], ['id', 'ID'], ['created_at', 'Created at'], ['is_active', 'Status']]
 
 function Vehicle({ row }) {
@@ -69,22 +67,44 @@ export function PartForm() {
   const navigate = useNavigate()
   const record = useResource(parts.get, id, Boolean(id))
   const [revision, setRevision] = useState(0)
+  const [invalidImage, setInvalidImage] = useState(false)
   const [draft, setDraft] = useState(null)
   useEffect(() => {
     if (draft) return () => URL.revokeObjectURL(draft.url)
   }, [draft])
   const [savedPart, setSavedPart] = useState(null)
   const back = id ? `${base}/${id}` : base
-  const done = saved => navigate(`${base}/${saved.id}`, { replace: true, state: { feedback: 'Part saved.' } })
-  const form = row => <>
-    {!savedPart && <RecordForm record={row} groups={groups} submitLabel={id ? 'Save changes' : 'Create part'}
+  const [next, setNext] = useState(null)
+  const [repeatSave, setRepeatSave] = useState(false)
+  function done(saved, repeat) {
+    if (!repeat) return navigate(base + '/' + saved.id, { replace: true, state: { feedback: 'Part saved.' } })
+    setSavedPart(null)
+    setDraft(null)
+    setRevision(value => value + 1)
+    setNext(saved)
+    requestAnimationFrame(() => document.querySelector('main input[name=name]')?.focus())
+  }
+  async function afterSave(saved, repeat) {
+    if (draft) {
+      try {
+        await parts.uploadImage(saved.id, draft.file)
+      } catch {
+        setRepeatSave(repeat)
+        setSavedPart(saved)
+        return
+      }
+    }
+    done(saved, repeat)
+  }
+  const form = row => savedPart
+    ? <PartImageEditor record={savedPart} draft={draft} setDraft={setDraft} afterCreate done={result => done(result, repeatSave)} />
+    : <RecordForm key={next?.id} record={row} groups={groups} submitLabel={id ? 'Save changes' : 'Create part'}
+      initial={next ? { category_id: String(next.category_id) } : undefined} canRepeat={!id}
       pickers={{ category_id: { ...categoryPicker, activeOnly: !row || row.is_active } }}
-      supplementary={<p className="notice">{row ? <>{t('SKU is fixed')} <Identifier value={row.sku} /></> : t('Laravel generates the SKU when you create the part.')}</p>}
+      supplementary={<>{next && <Feedback message="Part saved." />}<small>{row ? <>{t('SKU is fixed')} <Identifier value={row.sku} /></> : t('SKU is generated automatically.')}</small></>}
+      media={<PartImageEditor record={row} draft={draft} setDraft={setDraft} setInvalid={setInvalidImage} />} invalidMedia={invalidImage} imagePending={Boolean(draft)}
       save={id ? payload => parts.update(id, payload) : parts.create} onCancel={() => navigate(back)}
-      onConflict={() => setRevision(value => value + 1)}
-      onSaved={saved => { if (draft) setSavedPart(saved); else done(saved) }} />}
-    <PartImageEditor record={savedPart ?? row} draft={draft} setDraft={setDraft} afterCreate={Boolean(savedPart)} done={done} />
-  </>
+      onConflict={() => setRevision(value => value + 1)} onSaved={afterSave} />
 
   return <div className="stack page-stack operation-editor-page">
     <PageHeader title={savedPart ? 'Product image' : id ? 'Edit part' : 'Add part'} back={savedPart ? `${base}/${savedPart.id}` : back}

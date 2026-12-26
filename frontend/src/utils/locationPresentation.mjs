@@ -5,5 +5,5 @@ export function floorLabel(floor, number) {
 
 export function shelfLabel(shelf, number) {
   if (!shelf) return '—'
-  return `${shelf.warehouse?.name} / ${floorLabel(shelf.floor, number)} / ${shelf.code}`
+  return `${[shelf.warehouse?.name, shelf.warehouse?.code].filter(Boolean).join(' · ')} / ${floorLabel(shelf.floor, number)} / ${shelf.code}`
 }

@@ -1,10 +1,11 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useLocale } from '../../context/contexts'
 import { useAction } from '../../hooks/useAction'
 import { useResource } from '../../hooks/useResource'
-import { employees, roles, subscriptions } from '../../services/company'
-import { ActionError, Card, InputField, PageHeader, PasswordField, ResourceState, SelectField, Submit } from '../../components/ui'
+import { employees, roles, subscriptions, warehouses } from '../../services/company'
+import { RecordPicker } from './operations/RecordPicker'
+import { ActionError, Button, LinkButton, Card, InputField, PageHeader, PasswordField, ResourceState, SelectField, Submit } from '../../components/ui'
 import { CapacityDetails } from './Usage'
 import { employeeContact } from '../../utils/companyForms'
 
@@ -34,6 +35,22 @@ export function EmployeeForm() {
   const usage = useResource(subscriptions.usage)
   const action = useAction()
   const passwordFields = useRef(null)
+  const [selected, setSelected] = useState([])
+  const [created, setCreated] = useState(null)
+  const done = employee => navigate('/company/employees/' + employee.id, { state: { created: true } })
+  const assign = employee => warehouses.save(employee.id, selected.map(row => row.id))
+
+  if (created) return <div className="stack page-stack">
+    <PageHeader title="Warehouse assignments" back="/company/employees" />
+    <p role="alert" className="notice notice-error">{t('Employee created. Warehouse assignments could not be confirmed. Retry assignments only.')}</p>
+    <bdi>{created.name}</bdi>
+    {selected.map(row => <bdi key={row.id}>{row.name} · {row.code}</bdi>)}
+    <ActionError error={action.error} />
+    <div className="page-actions">
+      <Button busy={action.busy} onClick={() => void action.run(() => assign(created), () => done(created))}>{t('Retry assignments')}</Button>
+      <LinkButton variant="secondary" to={'/company/employees/' + created.id}>{t('Employee details')}</LinkButton>
+    </div>
+  </div>
 
   function submit(event) {
     event.preventDefault()
@@ -49,7 +66,16 @@ export function EmployeeForm() {
       } finally {
         for (const field of passwordFields.current?.querySelectorAll('input') ?? []) field.value = ''
       }
-    }, employee => navigate('/company/employees/' + employee.id, { state: { created: true } }), usage.refresh)
+    }, async employee => {
+      if (selected.length) {
+        try { await assign(employee) }
+        catch (failure) {
+          setCreated(employee)
+          throw failure
+        }
+      }
+      done(employee)
+    }, usage.refresh)
   }
 
   return <div className="stack page-stack">
@@ -65,6 +91,18 @@ export function EmployeeForm() {
             {options.map(role => <option key={role.key} value={role.key}>{t(role.key)}</option>)}
           </SelectField>
         </EmployeeFields>
+        <fieldset className="operation-fieldset stack compact-gap" disabled={action.busy}>
+          <legend>{t('Warehouse assignments')}</legend>
+          {selected.map(row => <div key={row.id} className="page-actions"><bdi>{row.name} · {row.code}</bdi>
+            <Button variant="ghost" onClick={() => setSelected(selected.filter(item => item.id !== row.id))}
+              aria-label={t('Remove {warehouse}', { warehouse: row.name })}>{t('Remove')}</Button>
+          </div>)}
+          <RecordPicker loader={warehouses.options} disabledOption={row => !row.is_active || selected.some(item => item.id === row.id)} activeOnly={false} value="" label="Warehouse"
+            getLabel={row => row.name + ' · ' + row.code}
+            onChange={(_, row) => {
+              if (row.is_active && !selected.some(item => item.id === row.id)) setSelected([...selected, row])
+            }} />
+        </fieldset>
         <div ref={passwordFields}><TemporaryPasswordFields errors={action.error?.fields} /></div>
         <p className="muted">{t('Share the temporary password privately. The employee must change it after signing in.')}</p>
         <ActionError error={action.error} />

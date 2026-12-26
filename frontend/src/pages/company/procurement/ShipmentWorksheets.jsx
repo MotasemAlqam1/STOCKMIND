@@ -1,3 +1,4 @@
+import { acceptedUnits } from '../../../utils/workflow.mjs'
 import { partName } from '../../../utils/partPresentation.mjs'
 import { floorLabel } from '../../../utils/locationPresentation.mjs'
 import { useCallback, useState } from 'react'
@@ -68,13 +69,13 @@ function Inspection({ shipment, reload }) {
         problems[line.id] = 'Enter a reason for rejected units.'
       }
       items.push({ purchase_order_item_id: line.id, received_quantity: Number(values.gross),
-        rejected_quantity: Number(values.rejected), rejection_reason: values.reason.trim() || null })
+        rejected_quantity: Number(values.rejected), rejection_reason: Number(values.rejected) > 0 ? values.reason.trim() : null })
     }
     setIssues(problems)
     setInvalid(items.length === 0)
     if (items.length && !Object.keys(problems).length) save({ items })
   }
-  return <form className="stack operation-form" onSubmit={submit} noValidate>
+  return <form className="stack operation-form entry-sheet" onSubmit={submit} noValidate>
     <p className="muted">{t('Enter gross and rejected units for each arriving item. Leave gross blank for items outside this shipment.')}</p>
     <fieldset className="stack procurement-fieldset" disabled={action.busy}>
       {shipment.lines.map((line, index) => {
@@ -82,12 +83,11 @@ function Inspection({ shipment, reload }) {
         const sentIndex = active.findIndex(item => item.id === line.id)
         const errors = action.error?.fields
         const allocated = previous.get(line.id)?.allocated_quantity ?? 0
-        const accepted = validQuantity(values.gross) && validQuantity(values.rejected, 0)
-          ? Math.max(0, Number(values.gross) - Number(values.rejected)) : 0
+        const accepted = acceptedUnits(values.gross, values.rejected, line.available_to_receive_quantity)
         return <Card key={line.id} title={partName(line.part, language) ?? '#' + line.part_id}>
           <Details items={[
             ['Outstanding quantity', number(line.outstanding_quantity)], ['Available for this shipment', number(line.available_to_receive_quantity)],
-            ['Accepted quantity', number(accepted)], ['Allocated quantity', number(allocated)],
+            ['Allocated quantity', number(allocated)],
           ]} />
           <div className="form-grid procurement-fields">
             <InputField label="Gross received" name={'gross-' + index} type="number" min={1} max={line.available_to_receive_quantity}
@@ -96,6 +96,11 @@ function Inspection({ shipment, reload }) {
             <InputField label="Rejected quantity" name={'rejected-' + index} type="number" min={0} max={values.gross || maxQuantity}
               step={1} dir="ltr" value={values.rejected} onChange={e => update(line.id, 'rejected', e.target.value)}
               error={errors?.['items.' + sentIndex + '.rejected_quantity']} />
+            <output className="quantity-readout" aria-live="polite">
+              {t('Accepted quantity')} <strong>{accepted == null ? '—' : number(accepted)}</strong>
+              {accepted == null && (values.gross || Number(values.rejected) > 0) && <span className="field-error">{t('Review received and rejected quantities.')}</span>}
+              {accepted != null && accepted < allocated && <span className="field-error">{t('Reduce allocations before removing or reducing this item.')}</span>}
+            </output>
             {Number(values.rejected) > 0 && <div className="operation-field-wide"><TextareaField label="Rejection reason" name={'reason-' + index}
               value={values.reason} rows={2} required maxLength={2000} onChange={e => update(line.id, 'reason', e.target.value)}
               error={errors?.['items.' + sentIndex + '.rejection_reason']} /></div>}
@@ -124,6 +129,9 @@ function Allocation({ shipment, reload }) {
   const count = Object.values(lines).reduce((sum, group) => sum + group.length, 0)
   const totals = new Map(shipment.items.map(item => [item.id, lines[item.id].reduce((sum, row) =>
     sum + (validQuantity(row.quantity) ? Number(row.quantity) : 0), 0)]))
+  const invalid = item => totals.get(item.id) > item.accepted_quantity ||
+    lines[item.id].some(row => !validQuantity(row.quantity) || !row.shelf?.id) ||
+    new Set(lines[item.id].map(row => row.shelf?.id)).size !== lines[item.id].length
   const positions = new Map(Object.values(lines).flat().map((row, index) => [row.key, index]))
   function update(id, key, value) {
     setLines(current => ({ ...current, [id]: current[id].map(row => row.key === key ? { ...row, ...value } : row) }))
@@ -147,15 +155,15 @@ function Allocation({ shipment, reload }) {
     setIssues(problems)
     if (!Object.keys(problems).length) save({ allocations })
   }
-  return <form className="stack operation-form" onSubmit={submit} noValidate>
+  return <form className="stack operation-form entry-sheet" onSubmit={submit} noValidate>
     <p className="muted">{t('Save partial allocations as a draft. Confirmation requires every accepted unit to be allocated.')}</p>
     <fieldset className="stack procurement-fieldset" disabled={action.busy}>
       {shipment.items.map(item => <Card key={item.id} title={parts.get(item.purchase_order_item_id) ?? '#' + item.part_id}
         actions={item.accepted_quantity > 0 && <Button variant="secondary" disabled={count >= 400 || lines[item.id].length >= 20}
           onClick={() => setLines(current => ({ ...current, [item.id]: [...current[item.id], blankAllocation()] }))}>{t('Add allocation')}</Button>}>
         <Details items={[
-          ['Accepted quantity', number(item.accepted_quantity)], ['Allocated quantity', number(totals.get(item.id))],
-          ['Remaining to allocate', number(item.accepted_quantity - totals.get(item.id))],
+          ['Accepted quantity', number(item.accepted_quantity)], ['Allocated quantity', invalid(item) ? '—' : number(totals.get(item.id))],
+          ['Remaining to allocate', <output className={invalid(item) ? 'field-error' : 'quantity-readout'}>{invalid(item) ? t('Check shelf and quantity.') : number(item.accepted_quantity - totals.get(item.id))}</output>],
         ]} />
         {lines[item.id].map((row, index) => <Destination key={row.key} row={row} index={index} position={positions.get(row.key)}
           errors={action.error?.fields} update={value => update(item.id, row.key, value)}
