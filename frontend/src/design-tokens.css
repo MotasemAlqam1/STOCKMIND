@@ -53,7 +53,9 @@
   --leading-copy: 1.55;
   --leading-title: 1.13;
   --control-height: 40px;
-  --control-radius: 8px;
+  --control-radius: 6px;
+  --signal: #ff993e;
+  --quick: 145ms ease-out;
   --public-width: 1248px;
   --public-gutter: clamp(16px, 3.4vw, 48px);
   --focus-color: var(--primary-ink);
@@ -62,20 +64,20 @@
   --table-block: 11px;
   --table-inline: var(--space-4);
   --table-highlight: #f3f6ff;
-  --background: #f3f5f9;
+  --background: #f3f5f6;
   --surface: #fff;
   --surface-elevated: #edf1f8;
-  --heading: #131d31;
-  --body: #384760;
-  --muted: #52627c;
-  --border: #dbe2ee;
+  --heading: #101f2c;
+  --body: #364959;
+  --muted: #526372;
+  --border: #d5dfe5;
   --input-border: #8999b0;
-  --primary: #3155c9;
-  --primary-ink: #2546b0;
+  --primary: #1856b4;
+  --primary-ink: #114fa9;
   --primary-soft: #eaf0ff;
   --selected: #dbe6ff;
-  --action: #294bc2;
-  --action-hover: #1e3caa;
+  --action: #1355b9;
+  --action-hover: #0e418e;
   --on-action: #fff;
   --success: #056344;
   --success-soft: #e5f6ed;
@@ -85,33 +87,33 @@
   --danger-soft: #fff0f1;
   --violet: #6437a9;
   --violet-soft: #f2ebfc;
-  --sidebar: #111d35;
+  --sidebar: #102332;
   --sidebar-text: #cbd5e8;
-  --sidebar-hover: #233451;
-  --sidebar-selected: #293f73;
+  --sidebar-hover: #203b50;
+  --sidebar-selected: #214663;
   --sidebar-accent: #b7ceff;
   --sidebar-divider: #334562;
-  --chart-1: #3155c9;
+  --chart-1: #1856b4;
   --chart-2: #087550;
   --chart-3: #754cba;
   --chart-4: #ad5509;
   --chart-5: #bc4054;
   --shadow: 0 1px 2px #1728440d, 0 3px 12px #17284406;
-  --radius: 12px;
+  --radius: 8px;
   --scrim: #0b14248f;
   font-family: var(--font-latin);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --background: #0b1424;
-  --surface: #111c30;
-  --surface-elevated: #1b2940;
+  --background: #0b141c;
+  --surface: #12212e;
+  --surface-elevated: #1c3243;
   --heading: #f0f4ff;
   --body: #cbdaef;
   --muted: #a9b9d2;
   --border: #30405c;
-  --input-border: #697d9d;
+  --input-border: #859bb0;
   --table-highlight: #1a2a47;
   --primary: #95afff;
   --primary-ink: #b6c9ff;
@@ -140,7 +142,7 @@
 }
 
 html[lang="ar"] {
-  --leading-copy: 1.65;
+  --leading-copy: 1.78;
   --leading-title: 1.26;
   font-family: var(--font-arabic);
 }
@@ -152,4 +154,18 @@ html[lang="ar"] {
 
 @media (max-width: 760px) {
   :root { --table-inline: var(--space-3); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.button, .icon-button, .language-button, .side-nav a, .field input, .field select, .field textarea) {
+    transition: background-color var(--quick), color var(--quick), border-color var(--quick);
+  }
+  .button:enabled:active, a.button:active { transform: translateY(1px); }
+}
+@media (max-width: 760px) {
+  :is(.auth-layout, .platform-shell) .field :is(input, select, textarea) { font-size: 1rem; }
+  :is(.auth-layout, .platform-shell) .button { min-block-size: 44px; }
+}
+@media (forced-colors: active) {
+  .receipt-demo button[aria-pressed="true"], .side-nav a.active { outline: 2px solid Highlight; outline-offset: -3px; }
 }

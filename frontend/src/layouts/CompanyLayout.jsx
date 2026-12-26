@@ -1,4 +1,5 @@
-import { Activity, Bell, Boxes, Building2, Download, Upload, ClipboardList, CreditCard, LayoutDashboard, MessageSquare, Package, PackageCheck, ScrollText, Settings, Shapes, ShieldCheck, Truck, Users, Warehouse } from 'lucide-react'
+import { Activity, Bell, Boxes, Building2, ClipboardList, CreditCard, LayoutDashboard, MessageSquare, PackageCheck, ScrollText, Settings, Shapes, ShieldCheck, Truck, Users } from 'lucide-react'
+import { Inbound, Outbound, Rack, Rotor } from '../components/PartsIcons'
 import { useAuth } from '../context/contexts'
 import { canOpenStockForm, canVisitCompanyArea, companyDestination } from '../context/workspaceAccess.mjs'
 import { notifications } from '../services/company'
@@ -7,10 +8,10 @@ import { WorkspaceLayout } from './WorkspaceLayout'
 const operational = [
   ['dashboard', 'Dashboard', LayoutDashboard, 'Overview'],
   ['inventory', 'Inventory', Boxes, 'Stock management'],
-  ['inventory/stock/receipt', 'Stock receipt', Download, 'Stock management'],
-  ['inventory/stock/issue', 'Stock issue', Upload, 'Stock management'],
-  ['warehouses', 'Warehouses', Warehouse, 'Stock management'],
-  ['parts', 'Auto parts', Package, 'Stock management'],
+  ['inventory/stock/receipt', 'Stock receipt', Inbound, 'Stock management'],
+  ['inventory/stock/issue', 'Stock issue', Outbound, 'Stock management'],
+  ['warehouses', 'Warehouses', Rack, 'Stock management'],
+  ['parts', 'Auto parts', Rotor, 'Stock management'],
   ['categories', 'Categories', Shapes, 'Stock management'],
   ['purchase-orders', 'Purchase orders', ClipboardList, 'Procurement'],
   ['shipments', 'Shipments', PackageCheck, 'Procurement'],

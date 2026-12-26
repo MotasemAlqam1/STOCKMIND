@@ -88,15 +88,15 @@ export function RegistrationPage() {
       : <><h1>{t('Register a company')}</h1><p className="muted">{t('Submit your company and administrator details for approval.')}</p>
         <form className="stack" onSubmit={submit}>
           <fieldset><legend>{t('Company details')}</legend><div className="form-grid">
-            <InputField label="Company name" name="company.name" required maxLength={255} error={action.error?.fields['company.name']} />
-            <InputField label="Company email" name="company.email" type="email" required dir="ltr" maxLength={255} error={action.error?.fields['company.email']} />
-            <InputField label="Company phone" name="company.phone" type="tel" required dir="ltr" maxLength={255} error={action.error?.fields['company.phone']} />
+            <InputField label="Company name" name="company.name" autoComplete="section-company organization" required maxLength={255} error={action.error?.fields['company.name']} />
+            <InputField label="Company email" name="company.email" autoComplete="section-company email" type="email" required dir="ltr" maxLength={255} error={action.error?.fields['company.email']} />
+            <InputField label="Company phone" name="company.phone" autoComplete="section-company tel" type="tel" required dir="ltr" maxLength={255} error={action.error?.fields['company.phone']} />
             <InputField label="Address" name="company.address" maxLength={255} error={action.error?.fields['company.address']} />
           </div></fieldset>
           <fieldset><legend>{t('Administrator details')}</legend><div className="form-grid">
-            <InputField label="Full name" name="admin.name" required maxLength={255} error={action.error?.fields['admin.name']} />
-            <InputField label="Email address" name="admin.email" type="email" required dir="ltr" maxLength={255} error={action.error?.fields['admin.email']} />
-            <InputField label="Phone" name="admin.phone" type="tel" dir="ltr" maxLength={255} error={action.error?.fields['admin.phone']} />
+            <InputField label="Full name" name="admin.name" autoComplete="section-admin name" required maxLength={255} error={action.error?.fields['admin.name']} />
+            <InputField label="Email address" name="admin.email" autoComplete="section-admin email" type="email" required dir="ltr" maxLength={255} error={action.error?.fields['admin.email']} />
+            <InputField label="Phone" name="admin.phone" autoComplete="section-admin tel" type="tel" dir="ltr" maxLength={255} error={action.error?.fields['admin.phone']} />
             <PasswordField name="admin.password" autoComplete="new-password" minLength={12} maxLength={72} required error={action.error?.fields['admin.password']} />
             <PasswordField label="Confirm password" name="admin.password_confirmation" autoComplete="new-password" minLength={12} maxLength={72} required error={action.error?.fields['admin.password_confirmation']} />
           </div></fieldset>
