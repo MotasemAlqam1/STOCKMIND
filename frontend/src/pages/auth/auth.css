@@ -7,8 +7,7 @@
   justify-content: flex-start;
   gap: var(--space-6);
   padding: clamp(28px, 4.5vw, 64px);
-  background-image: linear-gradient(90deg, #9ab5f012 1px, transparent 1px), linear-gradient(#9ab5f012 1px, transparent 1px);
-  background-size: 36px 36px;
+  border-block-end: 5px solid var(--signal);
 }
 .auth-layout .auth-aside::after { content: none; }
 .auth-layout .auth-home { align-self: start; position: relative; z-index: 1; }
@@ -21,7 +20,7 @@
 .auth-capabilities svg { color: var(--sidebar-accent); flex: none; }
 .auth-layout .auth-header { padding: 14px clamp(16px, 2vw, 32px); }
 .auth-layout:not(.account-status-layout) .auth-content { padding: var(--space-5) var(--auth-gutter) var(--space-8); }
-.auth-layout:not(.account-status-layout) .auth-form { inline-size: min(100%, 458px); background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: clamp(20px, 3vw, 36px); box-shadow: var(--shadow); }
+.auth-layout:not(.account-status-layout) .auth-form { inline-size: min(100%, 458px); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: clamp(20px, 3vw, 36px); box-shadow: var(--shadow); }
 .auth-layout .auth-form.registration { inline-size: min(100%, 584px); }
 .auth-layout .auth-form h1 { font-size: var(--type-page); line-height: var(--leading-title); font-weight: 650; }
 .auth-layout .auth-form h1 + form { margin-block-start: var(--space-5); }

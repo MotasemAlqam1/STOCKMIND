@@ -149,3 +149,11 @@
   .dashboard-stat-head .stat-icon { inline-size: 26px; block-size: 26px; }
   .platform-dashboard .range-form .field > input { min-inline-size: 0; padding-inline: var(--space-2); }
 }
+
+/* Bound the previous pixel width until Recharts measures a narrower grid cell. */
+:is(.platform-dashboard, .company-dashboard) .recharts-responsive-container {
+  container-type: inline-size;
+  /* A hidden tooltip can retain its old translation during a resize. */
+  overflow: clip;
+}
+:is(.platform-dashboard, .company-dashboard) .recharts-wrapper { max-inline-size: 100cqi; }
